@@ -10,10 +10,12 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductAttribute;
 use App\Models\ProductAttributeValue;
+use App\Models\ProductEquivalent;
 use App\Models\ProductVariation;
 use App\Models\ProductVehicle;
 use App\Models\TaxClass;
 use App\Models\Vehicle;
+use App\Services\PricingCalculationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -64,6 +66,7 @@ class ProductController extends Controller
             'taxClasses' => TaxClass::query()->with('rates')->get(),
             'attributes' => ProductAttribute::query()->with('values')->get(),
             'vehicles' => Vehicle::query()->orderBy('year', 'desc')->orderBy('make')->get(),
+            'allProducts' => Product::query()->select(['id', 'name', 'sku', 'part_number'])->orderBy('name')->get(),
         ]);
     }
 
@@ -87,8 +90,12 @@ class ProductController extends Controller
             'base_price' => ['required', 'numeric', 'min:0'],
             'sale_price' => ['nullable', 'numeric', 'min:0'],
             'cost_price' => ['nullable', 'numeric', 'min:0'],
+            'auto_pricing_enabled' => ['boolean'],
+            'target_margin_percent' => ['nullable', 'numeric', 'min:0', 'max:300'],
+            'estimated_shipping_buffer' => ['nullable', 'numeric', 'min:0'],
             'stock_quantity' => ['required', 'integer', 'min:0'],
             'stock_status' => ['required', 'in:in_stock,out_of_stock,on_backorder'],
+            'fulfillment_model' => ['nullable', 'in:warehouse,supplier_dropship,hybrid'],
             'weight' => ['nullable', 'numeric'],
             'weight_unit' => ['nullable', 'string'],
             'category_id' => ['nullable', 'exists:categories,id'],
@@ -99,6 +106,7 @@ class ProductController extends Controller
             'variations' => ['nullable', 'array'],
             'vehicle_ids' => ['nullable', 'array'],
             'fitment_notes' => ['nullable', 'string'],
+            'equivalents' => ['nullable', 'array'],
             'seo_title' => ['nullable', 'string'],
             'seo_description' => ['nullable', 'string'],
             'translations' => ['nullable', 'array'],
@@ -108,10 +116,18 @@ class ProductController extends Controller
             $validated['slug'] = Str::slug($validated['name']);
         }
 
+        $validated['fulfillment_model'] = $validated['fulfillment_model'] ?? 'hybrid';
+        $validated['estimated_shipping_buffer'] = $validated['estimated_shipping_buffer'] ?? 0;
+
         $product = Product::create($validated);
+
+        if ($product->auto_pricing_enabled) {
+            app(PricingCalculationService::class)->syncProductPublicPrice($product);
+        }
 
         $this->syncProductAttributes($product, $validated);
         $this->syncProductVariations($product, $validated);
+        $this->syncProductEquivalents($product, $validated['equivalents'] ?? []);
 
         // Sync vehicle fitment
         if (!empty($validated['vehicle_ids'])) {
@@ -129,7 +145,7 @@ class ProductController extends Controller
 
     public function edit(Product $product): Response
     {
-        $product->load(['variations', 'attributes.values', 'productVehicles']);
+        $product->load(['variations', 'attributes.values', 'productVehicles', 'equivalentLinks']);
 
         $allAttributesBySlug = ProductAttribute::with('values')->get()->keyBy('slug');
         $productAttributesMap = [];
@@ -189,8 +205,12 @@ class ProductController extends Controller
                 'base_price' => $product->base_price,
                 'sale_price' => $product->sale_price,
                 'cost_price' => $product->cost_price,
+                'auto_pricing_enabled' => (bool) $product->auto_pricing_enabled,
+                'target_margin_percent' => $product->target_margin_percent,
+                'estimated_shipping_buffer' => $product->estimated_shipping_buffer ?? 0,
                 'stock_quantity' => $product->stock_quantity,
                 'stock_status' => $product->stock_status,
+                'fulfillment_model' => $product->fulfillment_model ?? 'hybrid',
                 'weight' => $product->weight,
                 'weight_unit' => $product->weight_unit ?? 'kg',
                 'category_id' => $product->category_id,
@@ -217,12 +237,24 @@ class ProductController extends Controller
                 ])->toArray(),
                 'vehicle_ids' => $product->productVehicles->pluck('vehicle_id')->toArray(),
                 'fitment_notes' => $product->productVehicles->first()?->notes ?? '',
+                'equivalents' => $product->equivalentLinks->map(fn ($eq) => [
+                    'equivalent_product_id' => $eq->equivalent_product_id,
+                    'equivalence_type' => $eq->equivalence_type,
+                    'reference_code' => $eq->reference_code ?? '',
+                    'notes' => $eq->notes ?? '',
+                ])->values()->toArray(),
             ],
+            'pricingBreakdown' => app(PricingCalculationService::class)->calculatePublicSellingPrice($product),
             'categories' => Category::query()->orderBy('name')->get(),
             'brands' => Brand::query()->orderBy('name')->get(),
             'taxClasses' => TaxClass::query()->with('rates')->get(),
             'attributes' => ProductAttribute::query()->with('values')->get(),
             'vehicles' => Vehicle::query()->orderBy('year', 'desc')->orderBy('make')->get(),
+            'allProducts' => Product::query()
+                ->where('id', '!=', $product->id)
+                ->select(['id', 'name', 'sku', 'part_number'])
+                ->orderBy('name')
+                ->get(),
         ]);
     }
 
@@ -246,8 +278,12 @@ class ProductController extends Controller
             'base_price' => ['required', 'numeric', 'min:0'],
             'sale_price' => ['nullable', 'numeric', 'min:0'],
             'cost_price' => ['nullable', 'numeric', 'min:0'],
+            'auto_pricing_enabled' => ['boolean'],
+            'target_margin_percent' => ['nullable', 'numeric', 'min:0', 'max:300'],
+            'estimated_shipping_buffer' => ['nullable', 'numeric', 'min:0'],
             'stock_quantity' => ['required', 'integer', 'min:0'],
             'stock_status' => ['required', 'in:in_stock,out_of_stock,on_backorder'],
+            'fulfillment_model' => ['nullable', 'in:warehouse,supplier_dropship,hybrid'],
             'weight' => ['nullable', 'numeric'],
             'weight_unit' => ['nullable', 'string'],
             'category_id' => ['nullable', 'exists:categories,id'],
@@ -258,15 +294,26 @@ class ProductController extends Controller
             'variations' => ['nullable', 'array'],
             'vehicle_ids' => ['nullable', 'array'],
             'fitment_notes' => ['nullable', 'string'],
+            'equivalents' => ['nullable', 'array'],
             'seo_title' => ['nullable', 'string'],
             'seo_description' => ['nullable', 'string'],
             'translations' => ['nullable', 'array'],
         ]);
 
+        $validated['fulfillment_model'] = $validated['fulfillment_model'] ?? ($product->fulfillment_model ?: 'hybrid');
+        $validated['estimated_shipping_buffer'] = $validated['estimated_shipping_buffer'] ?? 0;
+
         $product->update($validated);
+
+        if ($product->auto_pricing_enabled) {
+            app(PricingCalculationService::class)->syncProductPublicPrice($product);
+        }
 
         $this->syncProductAttributes($product, $validated);
         $this->syncProductVariations($product, $validated);
+        if (array_key_exists('equivalents', $validated)) {
+            $this->syncProductEquivalents($product, $validated['equivalents'] ?? []);
+        }
 
         // Manage fitment
         ProductVehicle::where('product_id', $product->id)->delete();
@@ -289,6 +336,40 @@ class ProductController extends Controller
         $product->delete();
 
         return redirect()->route('admin.products.index')->with('success', "Product '{$name}' deleted successfully.");
+    }
+
+    /**
+     * Sync equivalent / compatible replacement parts for a product.
+     *
+     * @param  array<int, array<string, mixed>>  $equivalents
+     */
+    protected function syncProductEquivalents(Product $product, array $equivalents): void
+    {
+        ProductEquivalent::where('product_id', $product->id)->delete();
+
+        $seen = [];
+        foreach ($equivalents as $row) {
+            $eqId = (int) ($row['equivalent_product_id'] ?? 0);
+            if ($eqId <= 0 || $eqId === $product->id || isset($seen[$eqId])) {
+                continue;
+            }
+            if (! Product::whereKey($eqId)->exists()) {
+                continue;
+            }
+
+            $seen[$eqId] = true;
+            $type = in_array($row['equivalence_type'] ?? '', ['oem_equivalent', 'aftermarket_alternative', 'direct_replacement'], true)
+                ? $row['equivalence_type']
+                : 'oem_equivalent';
+
+            ProductEquivalent::create([
+                'product_id' => $product->id,
+                'equivalent_product_id' => $eqId,
+                'equivalence_type' => $type,
+                'reference_code' => trim((string) ($row['reference_code'] ?? '')) ?: null,
+                'notes' => trim((string) ($row['notes'] ?? '')) ?: null,
+            ]);
+        }
     }
 
     /**

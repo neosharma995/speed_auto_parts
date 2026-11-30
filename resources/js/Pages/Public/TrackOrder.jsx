@@ -129,6 +129,42 @@ export default function TrackOrder() {
                                     <span>{t('track_step_delivered_sub')}</span>
                                 </div>
                             </div>
+
+                            {/* Multi-Package Breakdown (sanitized — no supplier commercial info) */}
+                            {Array.isArray(orderResult.packages) && orderResult.packages.length > 0 && (
+                                <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #E2E8F0' }}>
+                                    <h4 style={{ margin: '0 0 12px', fontSize: '14px', fontWeight: 800, color: '#151515' }}>
+                                        Packages ({orderResult.packages.length})
+                                    </h4>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                        {orderResult.packages.map((pkg, idx) => (
+                                            <div
+                                                key={pkg.package_number || idx}
+                                                style={{
+                                                    border: '1px solid #E2E8F0',
+                                                    borderRadius: '6px',
+                                                    padding: '12px 14px',
+                                                    backgroundColor: '#F8FAFC',
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '6px' }}>
+                                                    <strong style={{ fontFamily: 'monospace', fontSize: '13px' }}>{pkg.package_number}</strong>
+                                                    <span className="badge badge-info" style={{ textTransform: 'uppercase' }}>{pkg.status}</span>
+                                                </div>
+                                                <div style={{ fontSize: '12px', color: '#475569' }}>
+                                                    {pkg.carrier_name} · AWB:{' '}
+                                                    <span style={{ fontFamily: 'monospace' }}>{pkg.tracking_number || t('track_pending_dispatch')}</span>
+                                                </div>
+                                                {Array.isArray(pkg.items) && pkg.items.length > 0 && (
+                                                    <div style={{ marginTop: '6px', fontSize: '12px', color: '#64748B' }}>
+                                                        {pkg.items.map((it, i) => `${it.product_name} ×${it.quantity}`).join(' · ')}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

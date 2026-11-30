@@ -61,7 +61,7 @@ class StaticPageController extends Controller
 
         $order = Order::query()
             ->where('order_number', $orderNumber)
-            ->with(['items'])
+            ->with(['items', 'shipments.items'])
             ->first();
 
         if (! $order) {
@@ -70,6 +70,22 @@ class StaticPageController extends Controller
                 'message' => "Order #{$orderNumber} was not found. Please verify the order number on your invoice.",
             ], 404);
         }
+
+        // Sanitized multi-package payload (strictly excludes all supplier commercial info)
+        $packages = $order->shipments->map(fn ($pkg) => [
+            'package_number' => $pkg->package_number,
+            'status' => $pkg->status,
+            'consolidation_status' => $pkg->consolidation_status,
+            'carrier_name' => $pkg->carrier_name ?: ($order->tracking_carrier ?: 'Aramex Express UAE'),
+            'tracking_number' => $pkg->tracking_number,
+            'tracking_url' => $pkg->tracking_url,
+            'shipped_at' => $pkg->shipped_at?->format('M d, Y h:i A'),
+            'delivered_at' => $pkg->delivered_at?->format('M d, Y h:i A'),
+            'items' => $pkg->items->map(fn ($i) => [
+                'product_name' => $i->product_name,
+                'quantity' => $i->quantity,
+            ])->values()->all(),
+        ])->values()->all();
 
         return response()->json([
             'success' => true,
@@ -81,11 +97,13 @@ class StaticPageController extends Controller
                 'tracking_number' => $order->tracking_number,
                 'tracking_url' => $order->tracking_url,
                 'carrier' => $order->tracking_carrier,
+                'tracking_carrier' => $order->tracking_carrier,
                 'total_amount' => $order->total_amount,
                 'shipping_city' => $order->city,
                 'shipping_state' => $order->state,
                 'created_at' => $order->created_at->format('M d, Y h:i A'),
                 'items_count' => $order->items->count(),
+                'packages' => $packages,
             ],
         ]);
     }

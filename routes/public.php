@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Public\CartController;
 use App\Http\Controllers\Public\CheckoutController;
 use App\Http\Controllers\Public\CustomerAccountController;
+use App\Http\Controllers\Public\CustomerReturnController;
 use App\Http\Controllers\Public\HomeController;
 use App\Http\Controllers\Public\NewsletterController;
 use App\Http\Controllers\Public\ProductController;
@@ -68,6 +69,7 @@ $registerLocalizedStorefrontPages = function (bool $named): void {
     Route::middleware(['auth'])->group(function () use ($add) {
         $add('/customer/dashboard', [CustomerAccountController::class, 'dashboard'], 'customer.dashboard');
         $add('/customer/orders', [CustomerAccountController::class, 'orders'], 'customer.orders');
+        $add('/customer/returns', [CustomerReturnController::class, 'index'], 'customer.returns');
         $add('/customer/addresses', [CustomerAccountController::class, 'addresses'], 'customer.addresses');
         $add('/customer/wishlist', [CustomerAccountController::class, 'wishlist'], 'customer.wishlist');
     });
@@ -122,6 +124,7 @@ Route::post('/api/newsletter/subscribe', [NewsletterController::class, 'subscrib
 
 // Customer Portal Mutations (Authenticated)
 Route::middleware(['auth'])->group(function () {
+    Route::post('/customer/returns', [CustomerReturnController::class, 'store'])->name('customer.returns.store');
     Route::post('/customer/addresses', [CustomerAccountController::class, 'storeAddress'])->name('customer.addresses.store');
     Route::delete('/customer/addresses/{address}', [CustomerAccountController::class, 'deleteAddress'])->name('customer.addresses.delete');
     Route::post('/customer/addresses/{address}/default', [CustomerAccountController::class, 'setDefaultAddress'])->name('customer.addresses.default');

@@ -247,6 +247,9 @@ class SupplierSelectionService
             $product->cost_price = $winner->effective_landed_cost;
             $product->save();
 
+            // Recalculate public selling price automatically when auto_pricing_enabled is on
+            app(PricingCalculationService::class)->syncProductPublicPrice($product, $winner);
+
             return $winner->fresh(['supplier']);
         });
     }
@@ -271,6 +274,8 @@ class SupplierSelectionService
             $product->supplier_price = $offer->purchase_price;
             $product->cost_price = $offer->effective_landed_cost;
             $product->save();
+
+            app(PricingCalculationService::class)->syncProductPublicPrice($product, $offer);
 
             $this->compareOffersForProduct($product)->each(function ($row) {
                 $row['offer']->update(['calculated_score' => $row['score']]);

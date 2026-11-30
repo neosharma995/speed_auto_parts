@@ -385,8 +385,9 @@ class CheckoutController extends Controller
                 'order_notes' => $validated['order_notes'] ?? null,
             ]);
 
-            $this->createOrderItems($order, $scaledItems);
-            $this->inventoryService->deductStockForOrder($scaledItems);
+            $resolvedItems = $this->createOrderItems($order, $scaledItems);
+            $this->inventoryService->deductStockForOrder($resolvedItems);
+            app(\App\Services\OrderFulfillmentService::class)->initializeOrderPackagesAndTransmissions($order);
 
             if (! empty($order->coupon_code)) {
                 Coupon::where('code', strtoupper((string) $order->coupon_code))->increment('times_used');
@@ -502,8 +503,9 @@ class CheckoutController extends Controller
             ]);
 
             if (! empty($pendingData['items'])) {
-                $this->createOrderItems($order, $pendingData['items']);
-                $this->inventoryService->deductStockForOrder($pendingData['items']);
+                $resolvedItems = $this->createOrderItems($order, $pendingData['items']);
+                $this->inventoryService->deductStockForOrder($resolvedItems);
+                app(\App\Services\OrderFulfillmentService::class)->initializeOrderPackagesAndTransmissions($order);
             }
 
             if (! empty($order->coupon_code)) {
@@ -534,17 +536,35 @@ class CheckoutController extends Controller
         }
     }
 
-    private function createOrderItems(Order $order, array $items): void
+    private function createOrderItems(Order $order, array $items): array
     {
+        $resolvedItems = [];
+
         foreach ($items as $item) {
             $unitPrice = (float) $item['price'];
             $qty = (int) $item['quantity'];
             $itemSubtotal = $unitPrice * $qty;
+            $productId = isset($item['productId']) ? (int) $item['productId'] : (isset($item['product_id']) ? (int) $item['product_id'] : null);
+            $variationId = isset($item['variationId']) ? (int) $item['variationId'] : (isset($item['product_variation_id']) ? (int) $item['product_variation_id'] : null);
+
+            $fulfillment = [
+                'fulfillment_model' => 'warehouse',
+                'fulfilled_by_supplier_id' => null,
+                'supplier_offer_id' => null,
+                'supplier_fulfillment_status' => 'not_applicable',
+            ];
+
+            if ($productId) {
+                $product = \App\Models\Product::find($productId);
+                if ($product) {
+                    $fulfillment = $product->resolveFulfillmentSource($qty, $variationId);
+                }
+            }
 
             OrderItem::create([
                 'order_id' => $order->id,
-                'product_id' => $item['productId'] ?? null,
-                'product_variation_id' => $item['variationId'] ?? null,
+                'product_id' => $productId,
+                'product_variation_id' => $variationId,
                 'product_name' => $item['name'],
                 'variation_name' => $item['variationLabel'] ?? null,
                 'sku' => $item['sku'] ?? null,
@@ -554,8 +574,22 @@ class CheckoutController extends Controller
                 'subtotal' => $itemSubtotal,
                 'total' => $itemSubtotal,
                 'product_image' => $item['image'] ?? null,
+                'fulfillment_model' => $fulfillment['fulfillment_model'],
+                'fulfilled_by_supplier_id' => $fulfillment['fulfilled_by_supplier_id'],
+                'supplier_offer_id' => $fulfillment['supplier_offer_id'],
+                'supplier_fulfillment_status' => $fulfillment['supplier_fulfillment_status'],
             ]);
+
+            $resolvedItems[] = [
+                ...$item,
+                'product_id' => $productId,
+                'product_variation_id' => $variationId,
+                'fulfillment_model' => $fulfillment['fulfillment_model'],
+                'supplier_offer_id' => $fulfillment['supplier_offer_id'],
+            ];
         }
+
+        return $resolvedItems;
     }
 
     private function validateCheckoutPayload(Request $request): array

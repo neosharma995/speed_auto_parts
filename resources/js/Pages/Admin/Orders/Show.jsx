@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useCurrency } from '@/Context/CurrencyContext';
-import { ArrowLeft, Save, Truck, CheckCircle2, AlertTriangle, Printer } from 'lucide-react';
+import { ArrowLeft, Save, Truck, CheckCircle2, AlertTriangle, Printer, Package, Send } from 'lucide-react';
 
 export default function AdminOrderShow({ order }) {
     const { formatAdminPrice } = useCurrency();
@@ -12,6 +12,49 @@ export default function AdminOrderShow({ order }) {
     const [trackingCarrier, setTrackingCarrier] = useState(order.tracking_carrier || 'Aramex Express UAE');
     const [trackingUrl, setTrackingUrl] = useState(order.tracking_url || '');
     const [submitting, setSubmitting] = useState(false);
+
+    const [pkgEdits, setPkgEdits] = useState(() => {
+        const init = {};
+        (order.shipments || []).forEach((s) => {
+            init[s.id] = {
+                carrier_name: s.carrier_name || 'Aramex Express UAE',
+                tracking_number: s.tracking_number || '',
+                tracking_url: s.tracking_url || '',
+                status: s.status || 'pending',
+                notes: s.notes || '',
+            };
+        });
+        return init;
+    });
+
+    const [txEdits, setTxEdits] = useState(() => {
+        const init = {};
+        (order.supplier_transmissions || []).forEach((tx) => {
+            init[tx.id] = {
+                status: tx.status || 'manual_pending',
+                external_order_reference: tx.external_order_reference || '',
+                notes: tx.notes || '',
+            };
+        });
+        return init;
+    });
+
+    const handleSaveShipment = (shipmentId) => {
+        const data = pkgEdits[shipmentId];
+        if (!data) return;
+        router.put(`/admin/orders/${order.id}/shipments/${shipmentId}`, data, { preserveScroll: true });
+    };
+
+    const handleConsolidate = () => {
+        if (!confirm('Consolidate all unshipped packages for this order into a single outbound shipment?')) return;
+        router.post(`/admin/orders/${order.id}/shipments/consolidate`, {}, { preserveScroll: true });
+    };
+
+    const handleSaveTransmission = (txId) => {
+        const data = txEdits[txId];
+        if (!data) return;
+        router.put(`/admin/orders/${order.id}/transmissions/${txId}`, data, { preserveScroll: true });
+    };
 
     const handleUpdateStatus = (e) => {
         e.preventDefault();
@@ -50,6 +93,7 @@ export default function AdminOrderShow({ order }) {
                                 <thead>
                                     <tr>
                                         <th>Part</th>
+                                        <th>Fulfillment</th>
                                         <th>Price</th>
                                         <th>Qty</th>
                                         <th>Tax (UAE VAT)</th>
@@ -68,6 +112,20 @@ export default function AdminOrderShow({ order }) {
                                                     <small style={{ display: 'block', color: '#888', fontFamily: 'monospace' }}>Part #: {item.part_number}</small>
                                                 )}
                                             </td>
+                                            <td>
+                                                {item.fulfillment_model === 'supplier_dropship' ? (
+                                                    <div>
+                                                        <span className="badge badge-warning">Supplier Dropship</span>
+                                                        {item.fulfilled_by_supplier?.name && (
+                                                            <small style={{ display: 'block', color: '#475569', marginTop: '4px' }}>
+                                                                {item.fulfilled_by_supplier.name}
+                                                            </small>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span className="badge badge-info">Warehouse</span>
+                                                )}
+                                            </td>
                                             <td>{formatAdminPrice(item.unit_price)}</td>
                                             <td>{item.quantity}</td>
                                             <td>{formatAdminPrice(item.tax_amount)}</td>
@@ -78,6 +136,135 @@ export default function AdminOrderShow({ order }) {
                             </table>
                         </div>
                     </div>
+
+                    <div className="admin-card">
+                        <div className="admin-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <Package size={16} color="#F36B16" /> Order Packages &amp; Consolidation ({order.shipments?.length || 0})
+                            </h3>
+                            {(order.shipments?.length || 0) > 1 && (
+                                <button type="button" className="btn btn-dark btn-sm" onClick={handleConsolidate}>
+                                    Consolidate Open Packages
+                                </button>
+                            )}
+                        </div>
+                        <div className="admin-card-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {(!order.shipments || order.shipments.length === 0) ? (
+                                <p style={{ fontSize: '13px', color: '#64748B', margin: 0 }}>
+                                    Single standard shipment (no split packages).
+                                </p>
+                            ) : (
+                                order.shipments.map((pkg) => {
+                                    const ed = pkgEdits[pkg.id] || {
+                                        carrier_name: pkg.carrier_name || '',
+                                        tracking_number: pkg.tracking_number || '',
+                                        status: pkg.status || 'pending',
+                                    };
+                                    return (
+                                        <div key={pkg.id} style={{ border: '1px solid #E2E8F0', borderRadius: '6px', padding: '12px' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                    <strong style={{ fontFamily: 'monospace', fontSize: '13px' }}>{pkg.package_number}</strong>
+                                                    <span className={`badge ${pkg.fulfillment_model === 'supplier_dropship' ? 'badge-warning' : 'badge-info'}`}>
+                                                        {pkg.fulfillment_model === 'supplier_dropship' ? `Dropship: ${pkg.supplier?.name || 'Supplier'}` : 'Warehouse'}
+                                                    </span>
+                                                    <span className="badge badge-neutral">{pkg.consolidation_status}</span>
+                                                </div>
+                                                <button type="button" className="btn btn-primary btn-sm" onClick={() => handleSaveShipment(pkg.id)}>
+                                                    <Save size={13} /> Save Package
+                                                </button>
+                                            </div>
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 140px', gap: '8px' }}>
+                                                <input
+                                                    type="text"
+                                                    className="form-input"
+                                                    placeholder="Carrier..."
+                                                    value={ed.carrier_name}
+                                                    onChange={(e) => setPkgEdits((prev) => ({ ...prev, [pkg.id]: { ...ed, carrier_name: e.target.value } }))}
+                                                />
+                                                <input
+                                                    type="text"
+                                                    className="form-input"
+                                                    placeholder="Tracking / AWB..."
+                                                    value={ed.tracking_number}
+                                                    onChange={(e) => setPkgEdits((prev) => ({ ...prev, [pkg.id]: { ...ed, tracking_number: e.target.value } }))}
+                                                />
+                                                <select
+                                                    className="form-select"
+                                                    value={ed.status}
+                                                    onChange={(e) => setPkgEdits((prev) => ({ ...prev, [pkg.id]: { ...ed, status: e.target.value } }))}
+                                                >
+                                                    <option value="pending">Pending</option>
+                                                    <option value="packed">Packed</option>
+                                                    <option value="dispatched">Dispatched</option>
+                                                    <option value="in_transit">In Transit</option>
+                                                    <option value="delivered">Delivered</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+
+                    {order.supplier_transmissions && order.supplier_transmissions.length > 0 && (
+                        <div className="admin-card">
+                            <div className="admin-card-header">
+                                <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <Send size={16} color="#F36B16" /> Supplier Order Transmissions ({order.supplier_transmissions.length})
+                                </h3>
+                            </div>
+                            <div className="admin-card-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                {order.supplier_transmissions.map((tx) => {
+                                    const ed = txEdits[tx.id] || {
+                                        status: tx.status || 'manual_pending',
+                                        external_order_reference: tx.external_order_reference || '',
+                                        notes: tx.notes || '',
+                                    };
+                                    return (
+                                        <div key={tx.id} style={{ border: '1px solid #E2E8F0', borderRadius: '6px', padding: '12px' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    <strong>{tx.supplier?.name || `Supplier #${tx.supplier_id}`}</strong>
+                                                    <span className={`badge ${tx.transmission_mode === 'api' ? 'badge-success' : 'badge-warning'}`}>
+                                                        {String(tx.transmission_mode || 'manual').toUpperCase()}
+                                                    </span>
+                                                    <span className="badge badge-info">{tx.status}</span>
+                                                </div>
+                                                <button type="button" className="btn btn-outline btn-sm" onClick={() => handleSaveTransmission(tx.id)}>
+                                                    <Save size={13} /> Update PO
+                                                </button>
+                                            </div>
+                                            <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: '8px' }}>
+                                                <select
+                                                    className="form-select"
+                                                    value={ed.status}
+                                                    onChange={(e) => setTxEdits((prev) => ({ ...prev, [tx.id]: { ...ed, status: e.target.value } }))}
+                                                >
+                                                    <option value="manual_pending">Manual Pending</option>
+                                                    <option value="manually_sent">Manually Sent</option>
+                                                    <option value="transmitted">API Transmitted</option>
+                                                    <option value="acknowledged">Acknowledged</option>
+                                                    <option value="failed">Failed</option>
+                                                </select>
+                                                <input
+                                                    type="text"
+                                                    className="form-input"
+                                                    placeholder="Supplier PO Reference..."
+                                                    value={ed.external_order_reference}
+                                                    onChange={(e) => setTxEdits((prev) => ({ ...prev, [tx.id]: { ...ed, external_order_reference: e.target.value } }))}
+                                                />
+                                            </div>
+                                            {tx.notes && (
+                                                <small style={{ display: 'block', marginTop: '6px', color: '#64748B' }}>{tx.notes}</small>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
 
                     <div className="admin-card">
                         <div className="admin-card-header">

@@ -33,6 +33,7 @@ export default function ProductShow({
     product,
     variations = [],
     compatibleVehicles = [],
+    equivalentProducts = [],
     relatedProducts = [],
     reviews = [],
     activeVehicle = null,
@@ -655,6 +656,39 @@ export default function ProductShow({
                             </div>
                         )}
                     </div>
+
+                    {/* Equivalent & Compatible Replacement Parts */}
+                    {equivalentProducts.length > 0 && (
+                        <div className="product-single-related" style={{ marginBottom: '32px' }}>
+                            <div style={{ marginBottom: '16px' }}>
+                                <h3 className="related-heading" style={{ marginBottom: '4px' }}>
+                                    {t('pdp_equivalents_heading')}
+                                </h3>
+                                <p style={{ fontSize: '13px', color: '#64748B', margin: 0 }}>
+                                    {t('pdp_equivalents_subtitle')}
+                                </p>
+                            </div>
+                            <div className="product-grid">
+                                {equivalentProducts.map((eq) => {
+                                    const eqType = eq.pivot?.equivalence_type || 'oem_equivalent';
+                                    const eqLabel = t(`eq_${eqType}`) || eqType;
+                                    return (
+                                        <div key={eq.id} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', gap: '6px' }}>
+                                                <span className="badge badge-info">{eqLabel}</span>
+                                                {eq.pivot?.reference_code && (
+                                                    <span style={{ color: '#64748B', fontFamily: 'monospace' }}>
+                                                        {eq.pivot.reference_code}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <ProductCard product={eq} />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Related Products Section */}
                     {relatedProducts.length > 0 && (

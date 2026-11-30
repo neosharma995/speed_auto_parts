@@ -93,6 +93,21 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function shipments(): HasMany
+    {
+        return $this->hasMany(OrderShipment::class);
+    }
+
+    public function supplierTransmissions(): HasMany
+    {
+        return $this->hasMany(SupplierOrderTransmission::class);
+    }
+
+    public function returnRequests(): HasMany
+    {
+        return $this->hasMany(ReturnRequest::class);
+    }
+
     public function scopeForUser($query, int $userId)
     {
         return $query->where('user_id', $userId);

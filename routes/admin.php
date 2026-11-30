@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\PageController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProfileController;
 use App\Http\Controllers\Admin\RegionalPricingController;
+use App\Http\Controllers\Admin\ReturnController;
 use App\Http\Controllers\Admin\ReviewController;
 use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\SettingController;
@@ -35,11 +36,20 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
 
-    // Orders Management
+    // Orders, Multi-Package Consolidation, Supplier Dispatch & Returns Management
     Route::middleware('role_or_permission:admin|manage orders')->group(function () {
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+        Route::post('/orders/{order}/shipments', [OrderController::class, 'storeShipment'])->name('orders.shipments.store');
+        Route::put('/orders/{order}/shipments/{shipment}', [OrderController::class, 'updateShipment'])->name('orders.shipments.update');
+        Route::post('/orders/{order}/shipments/consolidate', [OrderController::class, 'consolidateShipments'])->name('orders.shipments.consolidate');
+        Route::put('/orders/{order}/transmissions/{transmission}', [OrderController::class, 'updateTransmission'])->name('orders.transmissions.update');
+
+        Route::get('/returns', [ReturnController::class, 'index'])->name('returns.index');
+        Route::get('/returns/{returnRequest}', [ReturnController::class, 'show'])->name('returns.show');
+        Route::put('/returns/{returnRequest}', [ReturnController::class, 'update'])->name('returns.update');
+        Route::put('/returns/country-rules/{rule}', [ReturnController::class, 'updateCountryRule'])->name('returns.country-rules.update');
     });
 
     // Supply Chain: Suppliers Management, Offers Comparison, Catalog Import & B2B Connectors

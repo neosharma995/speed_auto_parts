@@ -47,6 +47,8 @@ export default function ProductForm({
     taxClasses = [],
     attributes = [],
     vehicles = [],
+    allProducts = [],
+    pricingBreakdown = null,
     isEditing = false
 }) {
     const [activeTab, setActiveTab] = useState('general');
@@ -99,10 +101,14 @@ export default function ProductForm({
     const [basePrice, setBasePrice] = useState(product?.base_price || '');
     const [salePrice, setSalePrice] = useState(product?.sale_price || '');
     const [costPrice, setCostPrice] = useState(product?.cost_price || '');
+    const [autoPricingEnabled, setAutoPricingEnabled] = useState(Boolean(product?.auto_pricing_enabled));
+    const [targetMarginPercent, setTargetMarginPercent] = useState(product?.target_margin_percent ?? '');
+    const [estimatedShippingBuffer, setEstimatedShippingBuffer] = useState(product?.estimated_shipping_buffer ?? 0);
 
     // 4. Inventory
     const [stockQuantity, setStockQuantity] = useState(product?.stock_quantity ?? 10);
     const [stockStatus, setStockStatus] = useState(product?.stock_status || 'in_stock');
+    const [fulfillmentModel, setFulfillmentModel] = useState(product?.fulfillment_model || 'hybrid');
     const [weight, setWeight] = useState(product?.weight || '');
     const [weightUnit, setWeightUnit] = useState(product?.weight_unit || 'kg');
 
@@ -141,13 +147,39 @@ export default function ProductForm({
     );
     const [variationNotice, setVariationNotice] = useState('');
 
-    // 8. Vehicle Fitment
+    // 8. Vehicle Fitment & Equivalents
     const [selectedVehicleIds, setSelectedVehicleIds] = useState(
         product?.vehicle_ids || product?.product_vehicles?.map((pv) => pv.vehicle_id) || []
     );
     const [fitmentNotes, setFitmentNotes] = useState(
         product?.fitment_notes || product?.product_vehicles?.[0]?.notes || ''
     );
+    const [equivalents, setEquivalents] = useState(() =>
+        Array.isArray(product?.equivalents) ? product.equivalents : []
+    );
+    const [newEqProductId, setNewEqProductId] = useState('');
+    const [newEqType, setNewEqType] = useState('oem_equivalent');
+    const [newEqRefCode, setNewEqRefCode] = useState('');
+
+    const handleAddEquivalent = () => {
+        const pid = Number(newEqProductId);
+        if (!pid || equivalents.some((eq) => Number(eq.equivalent_product_id) === pid)) return;
+        setEquivalents((prev) => [
+            ...prev,
+            {
+                equivalent_product_id: pid,
+                equivalence_type: newEqType,
+                reference_code: newEqRefCode.trim(),
+                notes: '',
+            },
+        ]);
+        setNewEqProductId('');
+        setNewEqRefCode('');
+    };
+
+    const handleRemoveEquivalent = (pid) => {
+        setEquivalents((prev) => prev.filter((eq) => Number(eq.equivalent_product_id) !== Number(pid)));
+    };
 
     // 9. Tax
     const [taxClassId, setTaxClassId] = useState(product?.tax_class_id || '');
@@ -513,8 +545,12 @@ export default function ProductForm({
             base_price: basePrice,
             sale_price: salePrice || null,
             cost_price: costPrice || null,
+            auto_pricing_enabled: autoPricingEnabled,
+            target_margin_percent: targetMarginPercent !== '' ? targetMarginPercent : null,
+            estimated_shipping_buffer: estimatedShippingBuffer || 0,
             stock_quantity: parseInt(stockQuantity, 10) || 0,
             stock_status: stockStatus,
+            fulfillment_model: fulfillmentModel,
             weight: weight || null,
             weight_unit: weightUnit,
             category_id: categoryId || null,
@@ -525,6 +561,7 @@ export default function ProductForm({
             variations: cleanVariations,
             vehicle_ids: selectedVehicleIds,
             fitment_notes: fitmentNotes,
+            equivalents,
             seo_title: seoTitle,
             seo_description: seoDescription,
         };
@@ -881,14 +918,74 @@ export default function ProductForm({
                                             />
                                         </div>
                                     </div>
+
+                                    {/* Automated Public Selling Price Engine */}
+                                    <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '6px', padding: '16px', marginTop: '6px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+                                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', color: '#151515' }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={autoPricingEnabled}
+                                                    onChange={(e) => setAutoPricingEnabled(e.target.checked)}
+                                                />
+                                                <span>Enable Automated Public Selling-Price Calculation</span>
+                                            </label>
+                                            {pricingBreakdown && Number(pricingBreakdown.landed_cost) > 0 && (
+                                                <span className="badge badge-info">
+                                                    Auto Preview: AED {Number(pricingBreakdown.base_selling_price).toFixed(2)} (incl. {pricingBreakdown.target_margin_percent}% margin)
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+                                            <div className="form-group">
+                                                <label className="form-label">Target Margin % (Blank = Default 30%)</label>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    max="300"
+                                                    className="form-input"
+                                                    placeholder="e.g. 30"
+                                                    value={targetMarginPercent}
+                                                    onChange={(e) => setTargetMarginPercent(e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="form-group">
+                                                <label className="form-label">Estimated Shipping / Handling Buffer (AED)</label>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="form-input"
+                                                    value={estimatedShippingBuffer}
+                                                    onChange={(e) => setEstimatedShippingBuffer(e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                        <small style={{ display: 'block', marginTop: '8px', color: '#64748B' }}>
+                                            When enabled, public selling price automatically recalculates from the winning supplier offer&apos;s landed cost + shipping buffer + target margin whenever supplier offers sync.
+                                        </small>
+                                    </div>
                                 </div>
 
                                 {/* Inventory & Shipping */}
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                                     <h4 style={{ fontSize: '14px', fontWeight: 800, color: '#151515', margin: 0, borderBottom: '1px solid #E2E8F0', paddingBottom: '8px' }}>
-                                        Inventory &amp; Shipping Weight
+                                        Inventory, Fulfillment Model &amp; Shipping Weight
                                     </h4>
                                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px' }}>
+                                        <div className="form-group">
+                                            <label className="form-label">Fulfillment Model</label>
+                                            <select
+                                                className="form-select"
+                                                value={fulfillmentModel}
+                                                onChange={(e) => setFulfillmentModel(e.target.value)}
+                                            >
+                                                <option value="hybrid">Hybrid (Warehouse First, Supplier Dropship Fallback)</option>
+                                                <option value="warehouse">Internal Warehouse Stock Only</option>
+                                                <option value="supplier_dropship">Direct Supplier Dropship</option>
+                                            </select>
+                                        </div>
                                         <div className="form-group">
                                             <label className="form-label">Catalogue Stock Quantity</label>
                                             <input
@@ -1538,6 +1635,112 @@ export default function ProductForm({
                                 <div className="form-group" style={{ marginTop: '12px' }}>
                                     <label className="form-label">Fitment Notes / Requirements (e.g. Front axle only, 18-inch wheels required)</label>
                                     <input type="text" className="form-input" value={fitmentNotes} onChange={(e) => setFitmentNotes(e.target.value)} />
+                                </div>
+
+                                {/* Equivalent & Compatible Replacement Parts */}
+                                <div style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #E2E8F0' }}>
+                                    <h4 style={{ fontSize: '14px', fontWeight: 800, color: '#151515', margin: '0 0 6px' }}>
+                                        Equivalent &amp; Compatible Replacement Parts ({equivalents.length})
+                                    </h4>
+                                    <p style={{ fontSize: '12px', color: '#64748B', margin: '0 0 14px' }}>
+                                        Link cross-referenced OEM equivalents or compatible aftermarket replacement parts shown on this product&apos;s storefront page.
+                                    </p>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr 1fr auto', gap: '10px', alignItems: 'end', marginBottom: '14px' }}>
+                                        <div className="form-group">
+                                            <label className="form-label">Select Equivalent Part</label>
+                                            <select
+                                                className="form-select"
+                                                value={newEqProductId}
+                                                onChange={(e) => setNewEqProductId(e.target.value)}
+                                            >
+                                                <option value="">Choose a catalog product...</option>
+                                                {allProducts
+                                                    .filter((p) => !equivalents.some((eq) => Number(eq.equivalent_product_id) === Number(p.id)))
+                                                    .map((p) => (
+                                                        <option key={p.id} value={p.id}>
+                                                            {p.name} ({p.part_number || p.sku})
+                                                        </option>
+                                                    ))}
+                                            </select>
+                                        </div>
+                                        <div className="form-group">
+                                            <label className="form-label">Equivalence Type</label>
+                                            <select
+                                                className="form-select"
+                                                value={newEqType}
+                                                onChange={(e) => setNewEqType(e.target.value)}
+                                            >
+                                                <option value="oem_equivalent">OEM Equivalent</option>
+                                                <option value="aftermarket_alternative">Aftermarket Alternative</option>
+                                                <option value="direct_replacement">Direct Replacement</option>
+                                            </select>
+                                        </div>
+                                        <div className="form-group">
+                                            <label className="form-label">Cross-Ref Code</label>
+                                            <input
+                                                type="text"
+                                                className="form-input"
+                                                placeholder="Optional ref..."
+                                                value={newEqRefCode}
+                                                onChange={(e) => setNewEqRefCode(e.target.value)}
+                                            />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="btn btn-dark btn-sm"
+                                            style={{ height: '38px' }}
+                                            disabled={!newEqProductId}
+                                            onClick={handleAddEquivalent}
+                                        >
+                                            <Plus size={14} /> Link Part
+                                        </button>
+                                    </div>
+
+                                    {equivalents.length > 0 && (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                            {equivalents.map((eq) => {
+                                                const matched = allProducts.find((p) => Number(p.id) === Number(eq.equivalent_product_id));
+                                                return (
+                                                    <div
+                                                        key={eq.equivalent_product_id}
+                                                        style={{
+                                                            display: 'flex',
+                                                            justifyContent: 'space-between',
+                                                            alignItems: 'center',
+                                                            padding: '10px 12px',
+                                                            border: '1px solid #E2E8F0',
+                                                            borderRadius: '6px',
+                                                            backgroundColor: '#FFFFFF',
+                                                            gap: '10px',
+                                                        }}
+                                                    >
+                                                        <div>
+                                                            <strong style={{ fontSize: '13px', color: '#151515' }}>
+                                                                {matched ? matched.name : `Product #${eq.equivalent_product_id}`}
+                                                            </strong>
+                                                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '4px' }}>
+                                                                <span className="badge badge-info">{eq.equivalence_type}</span>
+                                                                {eq.reference_code && (
+                                                                    <small style={{ fontFamily: 'monospace', color: '#64748B' }}>
+                                                                        Ref: {eq.reference_code}
+                                                                    </small>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-outline btn-sm"
+                                                            style={{ color: '#D93025' }}
+                                                            onClick={() => handleRemoveEquivalent(eq.equivalent_product_id)}
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         )}
