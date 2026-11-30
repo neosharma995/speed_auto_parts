@@ -2,7 +2,7 @@ import React from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import ProductForm from './ProductForm';
 
-export default function ProductCreate({ categories, brands, taxClasses, attributes, vehicles }) {
+export default function ProductCreate({ categories, brands, taxClasses, attributes, vehicles, allProducts = [] }) {
     return (
         <AdminLayout title="Add New Automotive Product">
             <ProductForm 
@@ -11,6 +11,7 @@ export default function ProductCreate({ categories, brands, taxClasses, attribut
                 taxClasses={taxClasses}
                 attributes={attributes}
                 vehicles={vehicles}
+                allProducts={allProducts}
                 isEditing={false}
             />
         </AdminLayout>

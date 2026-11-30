@@ -23,6 +23,13 @@ class RegionalPricingRule extends Model
         'is_selling_enabled',
         'is_default',
         'notes',
+        'return_window_days',
+        'restocking_fee_percent',
+        'return_shipping_paid_by',
+        'allow_exchanges',
+        'allow_credit_notes',
+        'return_address',
+        'return_instructions',
     ];
 
     protected function casts(): array
@@ -35,6 +42,10 @@ class RegionalPricingRule extends Model
             'min_order_amount' => 'decimal:2',
             'is_selling_enabled' => 'boolean',
             'is_default' => 'boolean',
+            'return_window_days' => 'integer',
+            'restocking_fee_percent' => 'decimal:2',
+            'allow_exchanges' => 'boolean',
+            'allow_credit_notes' => 'boolean',
         ];
     }
 }

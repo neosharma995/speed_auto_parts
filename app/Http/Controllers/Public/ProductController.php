@@ -37,6 +37,9 @@ class ProductController extends Controller
                 'variations',
                 'attributes.values',
                 'productVehicles.vehicle',
+                'equivalentProducts.brand',
+                'equivalentProducts.category',
+                'equivalentProducts.variations',
                 'reviews' => fn ($q) => $q->orderByDesc('created_at'),
             ])
             ->firstOrFail();
@@ -58,10 +61,15 @@ class ProductController extends Controller
             ->take(4)
             ->get();
 
+        $equivalentProducts = $product->equivalentProducts
+            ->where('status', 'published')
+            ->values();
+
         return Inertia::render('Public/ProductShow', [
             'product' => $product,
             'variations' => $product->variations,
             'compatibleVehicles' => $product->productVehicles,
+            'equivalentProducts' => $equivalentProducts,
             'reviews' => $product->reviews,
             'relatedProducts' => $relatedProducts,
             'activeVehicle' => $activeVehicle,

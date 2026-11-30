@@ -27,6 +27,11 @@ class OrderItem extends Model
         'subtotal',
         'total',
         'product_image',
+        'fulfillment_model',
+        'fulfilled_by_supplier_id',
+        'supplier_offer_id',
+        'supplier_fulfillment_status',
+        'order_shipment_id',
     ];
 
     protected function casts(): array
@@ -54,5 +59,20 @@ class OrderItem extends Model
     public function variation(): BelongsTo
     {
         return $this->belongsTo(ProductVariation::class, 'product_variation_id');
+    }
+
+    public function fulfilledBySupplier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'fulfilled_by_supplier_id');
+    }
+
+    public function supplierOffer(): BelongsTo
+    {
+        return $this->belongsTo(SupplierOffer::class, 'supplier_offer_id');
+    }
+
+    public function shipment(): BelongsTo
+    {
+        return $this->belongsTo(OrderShipment::class, 'order_shipment_id');
     }
 }

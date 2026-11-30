@@ -18,6 +18,7 @@ import {
     Truck,
     Mail,
     FileText,
+    RotateCcw,
 } from 'lucide-react';
 
 export default function AdminSidebar({ sidebarOpen, onCloseSidebar }) {
@@ -48,6 +49,13 @@ export default function AdminSidebar({ sidebarOpen, onCloseSidebar }) {
                     icon: ShoppingCart,
                     permission: 'manage orders',
                     active: isCurrent('/admin/orders'),
+                },
+                {
+                    label: 'Returns & RMAs',
+                    href: '/admin/returns',
+                    icon: RotateCcw,
+                    permission: 'manage orders',
+                    active: isCurrent('/admin/returns'),
                 },
             ],
         },

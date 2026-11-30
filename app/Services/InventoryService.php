@@ -6,13 +6,13 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductVariation;
+use App\Models\SupplierOffer;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class InventoryService
 {
     /**
-     * Deduct stock for items in an order.
+     * Deduct stock for items in an order (supports both Warehouse and Supplier Dropship fulfillment).
      */
     public function deductStockForOrder(array $items): void
     {
@@ -21,6 +21,18 @@ class InventoryService
                 $qty = (int) ($item['quantity'] ?? 1);
                 $variationId = $item['variationId'] ?? $item['product_variation_id'] ?? null;
                 $productId = $item['productId'] ?? $item['product_id'] ?? null;
+                $fulfillmentModel = (string) ($item['fulfillment_model'] ?? 'warehouse');
+                $supplierOfferId = $item['supplier_offer_id'] ?? null;
+
+                if ($fulfillmentModel === 'supplier_dropship' && $supplierOfferId) {
+                    $offer = SupplierOffer::lockForUpdate()->find($supplierOfferId);
+                    if ($offer) {
+                        $offer->stock_quantity = max(0, $offer->stock_quantity - $qty);
+                        $offer->save();
+                    }
+
+                    continue;
+                }
 
                 if ($variationId) {
                     $variation = ProductVariation::lockForUpdate()->find($variationId);
@@ -48,7 +60,7 @@ class InventoryService
     }
 
     /**
-     * Restock items when an order is cancelled.
+     * Restock items when an order is cancelled (restores Warehouse or Supplier Offer stock).
      */
     public function restockOrder(array $items): void
     {
@@ -57,6 +69,18 @@ class InventoryService
                 $qty = (int) ($item['quantity'] ?? 1);
                 $variationId = $item['product_variation_id'] ?? null;
                 $productId = $item['product_id'] ?? null;
+                $fulfillmentModel = (string) ($item['fulfillment_model'] ?? 'warehouse');
+                $supplierOfferId = $item['supplier_offer_id'] ?? null;
+
+                if ($fulfillmentModel === 'supplier_dropship' && $supplierOfferId) {
+                    $offer = SupplierOffer::lockForUpdate()->find($supplierOfferId);
+                    if ($offer) {
+                        $offer->stock_quantity += $qty;
+                        $offer->save();
+                    }
+
+                    continue;
+                }
 
                 if ($variationId) {
                     $variation = ProductVariation::lockForUpdate()->find($variationId);

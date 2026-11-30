@@ -286,6 +286,11 @@ const TRANSLATIONS = {
         pdp_direct_oem: 'Direct OEM Replacement',
         pdp_verified_buyer: 'Verified Buyer',
         pdp_related_heading: 'Related Performance Spares',
+        pdp_equivalents_heading: 'Equivalent & Compatible Replacement Parts',
+        pdp_equivalents_subtitle: 'Cross-referenced OEM equivalents and compatible aftermarket alternatives for this part.',
+        eq_oem_equivalent: 'OEM Equivalent',
+        eq_aftermarket_alternative: 'Aftermarket Alternative',
+        eq_direct_replacement: 'Direct Replacement',
         pdp_total: 'Total',
 
         // Vehicle Finder Page
@@ -377,6 +382,7 @@ const TRANSLATIONS = {
         cust_dashboard_overview: 'Dashboard Overview',
         cust_dashboard_short: 'Dashboard',
         cust_my_orders: 'My Orders',
+        cust_returns: 'Returns & Refunds',
         cust_orders_short: 'Orders',
         cust_saved_addresses: 'Saved Addresses',
         cust_my_wishlist: 'My Wishlist',
@@ -712,6 +718,11 @@ const TRANSLATIONS = {
         pdp_direct_oem: 'استبدال أصلي مباشر (OEM)',
         pdp_verified_buyer: 'مشتري موثّق',
         pdp_related_heading: 'قطع أداء ذات صلة',
+        pdp_equivalents_heading: 'القطع البديلة والمتوافقة',
+        pdp_equivalents_subtitle: 'بدائل أصلية وقطع غيار متوافقة ومعتمدة لهذا الجزء.',
+        eq_oem_equivalent: 'بديل أصلي OEM',
+        eq_aftermarket_alternative: 'بديل تجاري متوافق',
+        eq_direct_replacement: 'بديل مباشر',
         pdp_total: 'الإجمالي',
 
         // Vehicle Finder Page
@@ -803,6 +814,7 @@ const TRANSLATIONS = {
         cust_dashboard_overview: 'نظرة عامة',
         cust_dashboard_short: 'الرئيسية',
         cust_my_orders: 'طلباتي',
+        cust_returns: 'المرتجعات والاسترداد',
         cust_orders_short: 'الطلبات',
         cust_saved_addresses: 'العناوين المحفوظة',
         cust_my_wishlist: 'المفضلة',
@@ -1138,6 +1150,11 @@ const TRANSLATIONS = {
         pdp_direct_oem: 'Remplacement OEM direct',
         pdp_verified_buyer: 'Acheteur vérifié',
         pdp_related_heading: 'Pièces performance similaires',
+        pdp_equivalents_heading: 'Pièces équivalentes et compatibles',
+        pdp_equivalents_subtitle: 'Références équivalentes OEM et alternatives compatibles pour cette pièce.',
+        eq_oem_equivalent: 'Équivalent OEM',
+        eq_aftermarket_alternative: 'Alternative Aftermarket',
+        eq_direct_replacement: 'Remplacement direct',
         pdp_total: 'Total',
 
         // Vehicle Finder Page
@@ -1229,6 +1246,7 @@ const TRANSLATIONS = {
         cust_dashboard_overview: 'Vue d’ensemble',
         cust_dashboard_short: 'Tableau de bord',
         cust_my_orders: 'Mes commandes',
+        cust_returns: 'Retours et remboursements',
         cust_orders_short: 'Commandes',
         cust_saved_addresses: 'Adresses enregistrées',
         cust_my_wishlist: 'Ma liste de souhaits',

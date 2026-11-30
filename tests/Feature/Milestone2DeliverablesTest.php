@@ -659,4 +659,268 @@ class Milestone2DeliverablesTest extends TestCase
                 ->where('sections.0.translations.ar.heading', 'ساعات الدعم السريع')
             );
     }
+
+    public function test_equivalent_parts_auto_pricing_and_dual_fulfillment_models(): void
+    {
+        $products = Product::where('status', 'published')->take(2)->get();
+        $this->assertCount(2, $products);
+        [$primary, $equivalent] = [$products[0], $products[1]];
+
+        // 1. Link equivalent part, enable automated pricing (40% margin + 50 AED shipping buffer), and set hybrid fulfillment
+        $this->actingAs($this->admin)
+            ->put("/admin/products/{$primary->id}", [
+                'name' => $primary->name,
+                'slug' => $primary->slug,
+                'sku' => $primary->sku,
+                'part_number' => $primary->part_number,
+                'product_type' => $primary->product_type,
+                'status' => 'published',
+                'base_price' => $primary->base_price,
+                'cost_price' => 1000,
+                'auto_pricing_enabled' => true,
+                'target_margin_percent' => 40,
+                'estimated_shipping_buffer' => 50,
+                'stock_quantity' => 0,
+                'stock_status' => 'out_of_stock',
+                'fulfillment_model' => 'hybrid',
+                'equivalents' => [
+                    [
+                        'equivalent_product_id' => $equivalent->id,
+                        'equivalence_type' => 'oem_equivalent',
+                        'reference_code' => 'OEM-EQ-9001',
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $primary->refresh();
+        $this->assertTrue($primary->auto_pricing_enabled);
+        $this->assertSame('hybrid', $primary->fulfillment_model);
+
+        // Verify storefront product page renders equivalent parts
+        $this->get("/products/{$primary->slug}")
+            ->assertOk()
+            ->assertInertia(fn ($inertia) => $inertia
+                ->component('Public/ProductShow')
+                ->has('equivalentProducts', 1)
+                ->where('equivalentProducts.0.id', $equivalent->id)
+                ->where('equivalentProducts.0.pivot.reference_code', 'OEM-EQ-9001')
+            );
+
+        // 2. Add a supplier offer (landed cost = 1000 - 10% + 100 = 1000; + 50 buffer = 1050; + 40% margin = 1470.00)
+        $supplier = User::whereHas('roles', fn ($q) => $q->where('name', 'supplier'))->firstOrFail();
+        $this->actingAs($this->admin)
+            ->post('/admin/suppliers/offers', [
+                'product_id' => $primary->id,
+                'supplier_id' => $supplier->id,
+                'supplier_sku' => 'SUP-AUTO-01',
+                'purchase_price' => 1000,
+                'currency_code' => 'AED',
+                'stock_quantity' => 15,
+                'preparation_days' => 1,
+                'delivery_days' => 2,
+                'shipping_cost' => 100,
+                'commercial_discount_percent' => 10,
+                'reliability_score' => 95,
+                'is_active' => true,
+            ])
+            ->assertRedirect();
+
+        $primary->refresh();
+        $this->assertEquals(1470.00, (float) $primary->base_price);
+        $this->assertTrue($primary->is_in_stock);
+
+        // 3. Place COD order while internal warehouse stock is 0 -> routes to supplier_dropship & deducts supplier offer stock
+        $response = $this->postJson('/checkout/cod', [
+            'customer_name' => 'Dropship Buyer',
+            'customer_email' => 'dropship@example.com',
+            'customer_phone' => '+971501112233',
+            'shipping_address' => 'Dubai Silicon Oasis',
+            'city' => 'Dubai',
+            'state' => 'Dubai',
+            'pincode' => '00000',
+            'shipping_cost' => 0,
+            'items' => [
+                [
+                    'productId' => $primary->id,
+                    'name' => $primary->name,
+                    'sku' => $primary->sku,
+                    'partNumber' => $primary->part_number,
+                    'price' => (float) $primary->base_price,
+                    'quantity' => 3,
+                ],
+            ],
+        ])->assertOk();
+
+        $orderId = $response->json('order_id');
+        $orderItem = \App\Models\OrderItem::where('order_id', $orderId)->firstOrFail();
+        $this->assertSame('supplier_dropship', $orderItem->fulfillment_model);
+        $this->assertSame($supplier->id, (int) $orderItem->fulfilled_by_supplier_id);
+        $this->assertSame('pending_dispatch', $orderItem->supplier_fulfillment_status);
+
+        $offer = SupplierOffer::findOrFail($orderItem->supplier_offer_id);
+        $this->assertSame(12, (int) $offer->stock_quantity);
+
+        // Cancelling order restores supplier offer stock back to 15
+        $this->actingAs($this->admin)
+            ->put("/admin/orders/{$orderId}", [
+                'delivery_status' => 'cancelled',
+                'payment_status' => 'pending',
+                'tracking_number' => null,
+                'tracking_carrier' => null,
+                'tracking_url' => null,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(15, (int) $offer->fresh()->stock_quantity);
+    }
+
+    public function test_milestone3_multi_package_consolidation_supplier_dispatch_and_returns_workflow(): void
+    {
+        $products = Product::where('status', 'published')->take(2)->get();
+        $this->assertCount(2, $products);
+        [$warehousePart, $dropshipPart] = [$products[0], $products[1]];
+
+        $warehousePart->update([
+            'stock_quantity' => 10,
+            'stock_status' => 'in_stock',
+            'fulfillment_model' => 'warehouse',
+        ]);
+
+        $supplier = User::whereHas('roles', fn ($q) => $q->where('name', 'supplier'))->firstOrFail();
+        $dropshipPart->update([
+            'stock_quantity' => 0,
+            'stock_status' => 'out_of_stock',
+            'fulfillment_model' => 'supplier_dropship',
+        ]);
+
+        SupplierOffer::updateOrCreate(
+            ['product_id' => $dropshipPart->id, 'supplier_id' => $supplier->id],
+            [
+                'supplier_sku' => 'SUP-M3-01',
+                'purchase_price' => 500,
+                'currency_code' => 'AED',
+                'stock_quantity' => 20,
+                'preparation_days' => 1,
+                'delivery_days' => 2,
+                'shipping_cost' => 25,
+                'is_active' => true,
+                'is_selected' => true,
+            ]
+        );
+
+        // Configure an active mock_b2b connector for automatic API order transmission
+        SupplierConnector::create([
+            'supplier_id' => $supplier->id,
+            'name' => 'Auto Dispatch Mock Connector',
+            'driver' => 'mock_b2b',
+            'endpoint_url' => 'https://mock-b2b.local/orders',
+            'is_active' => true,
+        ]);
+
+        $customer = User::whereHas('roles', fn ($q) => $q->where('name', 'customer'))->firstOrFail();
+
+        // 1. Place mixed order (1 warehouse part + 1 supplier dropship part) -> creates 2 packages + 1 API supplier transmission
+        $resp = $this->actingAs($customer)->postJson('/checkout/cod', [
+            'customer_name' => $customer->name,
+            'customer_email' => $customer->email,
+            'customer_phone' => '+971509998877',
+            'shipping_address' => 'Jumeirah 1, Dubai',
+            'city' => 'Dubai',
+            'state' => 'Dubai',
+            'pincode' => '00000',
+            'shipping_cost' => 0,
+            'items' => [
+                [
+                    'productId' => $warehousePart->id,
+                    'name' => $warehousePart->name,
+                    'sku' => $warehousePart->sku,
+                    'partNumber' => $warehousePart->part_number,
+                    'price' => (float) $warehousePart->base_price,
+                    'quantity' => 1,
+                ],
+                [
+                    'productId' => $dropshipPart->id,
+                    'name' => $dropshipPart->name,
+                    'sku' => $dropshipPart->sku,
+                    'partNumber' => $dropshipPart->part_number,
+                    'price' => (float) $dropshipPart->base_price,
+                    'quantity' => 1,
+                ],
+            ],
+        ])->assertOk();
+
+        $order = Order::with(['shipments', 'supplierTransmissions', 'items'])->findOrFail($resp->json('order_id'));
+        $this->assertCount(2, $order->shipments);
+        $this->assertCount(1, $order->supplierTransmissions);
+        $this->assertSame('api', $order->supplierTransmissions->first()->transmission_mode);
+        $this->assertSame('transmitted', $order->supplierTransmissions->first()->status);
+
+        // 2. Centralized tracking API returns sanitized packages with zero supplier commercial info
+        $trackResp = $this->getJson("/api/orders/track?order_number={$order->order_number}")
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonCount(2, 'order.packages');
+        $this->assertArrayNotHasKey('supplier_id', $trackResp->json('order.packages.0'));
+
+        // 3. Admin consolidates open packages into 1 consolidated package
+        $this->actingAs($this->admin)
+            ->post("/admin/orders/{$order->id}/shipments/consolidate", ['carrier_name' => 'Aramex Consolidated'])
+            ->assertRedirect();
+        $this->assertCount(1, $order->fresh('shipments')->shipments);
+        $this->assertSame('consolidated', $order->fresh('shipments')->shipments->first()->consolidation_status);
+
+        // 4. Admin configures country return rule for AE
+        $aeRule = RegionalPricingRule::where('country_code', 'AE')->firstOrFail();
+        $this->actingAs($this->admin)
+            ->put("/admin/returns/country-rules/{$aeRule->id}", [
+                'return_window_days' => 21,
+                'restocking_fee_percent' => 5,
+                'return_shipping_paid_by' => 'defective_only_merchant',
+                'allow_exchanges' => true,
+                'allow_credit_notes' => true,
+                'return_address' => 'Dubai Returns Hub #1',
+                'return_instructions' => 'Include RMA number on parcel.',
+            ])
+            ->assertRedirect();
+        $this->assertSame(21, (int) $aeRule->fresh()->return_window_days);
+
+        // 5. Customer submits return request -> Admin authorizes, inspects, issues Credit Note & opens supplier claim
+        $orderItem = $order->items->first();
+        $this->actingAs($customer)
+            ->post('/customer/returns', [
+                'order_id' => $order->id,
+                'order_item_id' => $orderItem->id,
+                'reason' => 'defective',
+                'resolution_type' => 'credit_note',
+                'quantity' => 1,
+                'customer_notes' => 'Part arrived with cracked housing.',
+            ])
+            ->assertRedirect();
+
+        $returnReq = \App\Models\ReturnRequest::where('order_id', $order->id)->firstOrFail();
+        $this->assertSame('requested', $returnReq->status);
+
+        $this->actingAs($this->admin)
+            ->put("/admin/returns/{$returnReq->id}", [
+                'status' => 'refunded',
+                'resolution_type' => 'credit_note',
+                'return_address' => 'Dubai Returns Hub #1',
+                'return_instructions' => 'Include RMA number on parcel.',
+                'return_tracking_number' => 'RET-AWB-999',
+                'inspection_status' => 'defective_confirmed',
+                'inspection_notes' => 'Confirmed manufacturing defect.',
+                'refund_amount' => 250.00,
+                'supplier_claim_status' => 'opened',
+                'supplier_claim_notes' => 'Claim filed with supplier.',
+            ])
+            ->assertRedirect();
+
+        $returnReq->refresh();
+        $this->assertSame('refunded', $returnReq->status);
+        $this->assertSame('defective_confirmed', $returnReq->inspection_status);
+        $this->assertSame('opened', $returnReq->supplier_claim_status);
+        $this->assertNotEmpty($returnReq->credit_note_code);
+        $this->assertDatabaseHas('coupons', ['code' => $returnReq->credit_note_code, 'value' => 250.00]);
+    }
 }

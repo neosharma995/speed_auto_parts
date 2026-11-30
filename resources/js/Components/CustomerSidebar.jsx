@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     LayoutDashboard,
     ShoppingBag,
+    RotateCcw,
     MapPin,
     Heart,
     LogOut,
@@ -47,6 +48,13 @@ export default function CustomerSidebar({
             label: ordersCount !== null ? `${t('cust_my_orders')} (${ordersCount})` : t('cust_my_orders'),
             mobileLabel: ordersCount !== null ? `${t('cust_orders_short')} (${ordersCount})` : t('cust_my_orders'),
             icon: ShoppingBag,
+        },
+        {
+            key: 'returns',
+            href: '/customer/returns',
+            label: t('cust_returns'),
+            mobileLabel: t('cust_returns'),
+            icon: RotateCcw,
         },
         {
             key: 'addresses',

@@ -37,10 +37,14 @@ class Product extends Model
         'sale_price',
         'cost_price',
         'supplier_price',
+        'auto_pricing_enabled',
+        'target_margin_percent',
+        'estimated_shipping_buffer',
         'stock_quantity',
         'supplier_stock',
         'warehouse_stock',
         'stock_status',
+        'fulfillment_model',
         'weight',
         'weight_unit',
         'dimensions',
@@ -62,6 +66,9 @@ class Product extends Model
         'sale_price' => 'decimal:2',
         'cost_price' => 'decimal:2',
         'supplier_price' => 'decimal:2',
+        'auto_pricing_enabled' => 'boolean',
+        'target_margin_percent' => 'decimal:2',
+        'estimated_shipping_buffer' => 'decimal:2',
         'stock_quantity' => 'integer',
         'supplier_stock' => 'integer',
         'warehouse_stock' => 'integer',
@@ -123,6 +130,21 @@ class Product extends Model
     public function selectedSupplierOffer(): HasOne
     {
         return $this->hasOne(SupplierOffer::class)->where('is_selected', true);
+    }
+
+    public function equivalentLinks(): HasMany
+    {
+        return $this->hasMany(ProductEquivalent::class, 'product_id');
+    }
+
+    public function equivalentProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            self::class,
+            'product_equivalents',
+            'product_id',
+            'equivalent_product_id'
+        )->withPivot(['equivalence_type', 'reference_code', 'notes'])->withTimestamps();
     }
 
     public function variations(): HasMany
@@ -201,11 +223,87 @@ class Product extends Model
     {
         return Attribute::make(
             get: function (): bool {
-                if ($this->product_type === 'variable') {
-                    return $this->variations()->where('stock_status', 'in_stock')->where('stock_quantity', '>', 0)->exists();
+                $model = $this->fulfillment_model ?: 'hybrid';
+
+                $hasInternalStock = $this->product_type === 'variable'
+                    ? $this->variations()->where('stock_status', 'in_stock')->where('stock_quantity', '>', 0)->exists()
+                    : ($this->stock_status === 'in_stock' && $this->stock_quantity > 0);
+
+                if ($model === 'warehouse') {
+                    return $hasInternalStock;
                 }
-                return $this->stock_status === 'in_stock' && $this->stock_quantity > 0;
+
+                if ($model === 'hybrid' && $hasInternalStock) {
+                    return true;
+                }
+
+                // supplier_dropship or hybrid fallback: check active supplier offers with stock
+                return $this->supplierOffers()
+                    ->where('is_active', true)
+                    ->where('stock_quantity', '>', 0)
+                    ->exists();
             }
         );
+    }
+
+    /**
+     * Resolve whether an order item should be fulfilled from internal warehouse stock
+     * or routed via direct supplier dropship based on fulfillment_model and stock availability.
+     *
+     * @return array{
+     *     fulfillment_model: string,
+     *     fulfilled_by_supplier_id: ?int,
+     *     supplier_offer_id: ?int,
+     *     supplier_fulfillment_status: string
+     * }
+     */
+    public function resolveFulfillmentSource(int $quantity = 1, ?int $variationId = null): array
+    {
+        $model = $this->fulfillment_model ?: 'hybrid';
+
+        $internalAvailable = $variationId
+            ? (int) ($this->variations()->where('id', $variationId)->value('stock_quantity') ?? 0)
+            : (int) $this->stock_quantity;
+
+        $useSupplierDropship = false;
+        if ($model === 'supplier_dropship') {
+            $useSupplierDropship = true;
+        } elseif ($model === 'hybrid' && $internalAvailable < $quantity) {
+            $useSupplierDropship = true;
+        }
+
+        if ($useSupplierDropship) {
+            $offer = $this->supplierOffers()
+                ->where('is_active', true)
+                ->where('stock_quantity', '>=', $quantity)
+                ->orderByDesc('is_selected')
+                ->orderByDesc('calculated_score')
+                ->first();
+
+            if (! $offer) {
+                $offer = $this->supplierOffers()
+                    ->where('is_active', true)
+                    ->where('stock_quantity', '>', 0)
+                    ->orderByDesc('is_selected')
+                    ->orderByDesc('calculated_score')
+                    ->first();
+            }
+
+            if ($offer) {
+                return [
+                    'fulfillment_model' => 'supplier_dropship',
+                    'fulfilled_by_supplier_id' => (int) $offer->supplier_id,
+                    'supplier_offer_id' => (int) $offer->id,
+                    'supplier_fulfillment_status' => 'pending_dispatch',
+                ];
+            }
+        }
+
+        return [
+            'fulfillment_model' => 'warehouse',
+            'fulfilled_by_supplier_id' => null,
+            'supplier_offer_id' => null,
+            'supplier_fulfillment_status' => 'not_applicable',
+        ];
     }
 }
