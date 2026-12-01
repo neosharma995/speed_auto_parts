@@ -86,12 +86,12 @@ export default function Register() {
             {/* Header */}
             <div className="auth-form-card-header">
                 <h2 className="auth-form-card-title">
-                    {step === 'otp' ? 'Verify Your Email' : 'Create Account'}
+                    {step === 'otp' ? 'Verify Your Email' : 'Customer Sign Up'}
                 </h2>
                 <p className="auth-form-card-subtitle">
                     {step === 'otp'
                         ? `Enter the 6-digit OTP sent to ${data.email}`
-                        : 'Sign up for your SpeedAutoParts account'}
+                        : 'Create your SpeedAutoParts customer account'}
                 </p>
             </div>
 
@@ -263,9 +263,25 @@ export default function Register() {
 
                     {/* Footer Switch Prompt */}
                     <div className="auth-footer-prompt" style={{ marginTop: '20px' }}>
-                        Already have an account?{' '}
+                        Already have a customer account?{' '}
                         <Link href="/login">
-                            Sign In <ArrowRight size={13} />
+                            Customer Sign In <ArrowRight size={13} />
+                        </Link>
+                    </div>
+
+                    <div
+                        style={{
+                            marginTop: '14px',
+                            paddingTop: '14px',
+                            borderTop: '1px solid #E5E7EB',
+                            textAlign: 'center',
+                            fontSize: '13px',
+                            color: '#64748B',
+                        }}
+                    >
+                        Want to sell spare parts as a supplier?{' '}
+                        <Link href="/supplier/register" style={{ color: '#F36B16', fontWeight: 700 }}>
+                            Supplier Sign Up →
                         </Link>
                     </div>
                 </form>

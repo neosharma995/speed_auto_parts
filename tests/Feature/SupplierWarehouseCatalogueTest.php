@@ -37,6 +37,63 @@ class SupplierWarehouseCatalogueTest extends TestCase
         $this->get('/supplier/dashboard')->assertStatus(403);
     }
 
+    public function test_separated_customer_and_supplier_login_and_signup(): void
+    {
+        // Dedicated Supplier login & register pages load cleanly
+        $this->get('/supplier/login')
+            ->assertOk()
+            ->assertInertia(fn ($inertia) => $inertia->component('Auth/SupplierLogin'));
+
+        $this->get('/supplier/register')
+            ->assertOk()
+            ->assertInertia(fn ($inertia) => $inertia->component('Auth/SupplierRegister'));
+
+        // Customer account is rejected on /supplier/login
+        $this->post('/supplier/login', [
+            'email' => 'customer@autosparts.com',
+            'password' => 'password',
+        ])->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        // Supplier account is rejected on Customer login portal (/login with portal=customer)
+        $this->post('/login', [
+            'email' => 'supplier@autosparts.com',
+            'password' => 'password',
+            'portal' => 'customer',
+        ])->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        // Supplier logs in cleanly via /supplier/login
+        $this->post('/supplier/login', [
+            'email' => 'supplier@autosparts.com',
+            'password' => 'password',
+        ])->assertRedirect('/supplier/dashboard');
+        $this->post('/logout');
+
+        // Dedicated Supplier Sign Up with OTP creates Supplier role + SupplierProfile
+        \Illuminate\Support\Facades\Mail::fake();
+        $email = 'new_supplier_' . strtolower(Str::random(6)) . '@example.com';
+        $otp = app(\App\Services\EmailOtpService::class)->sendOtp($email, 'supplier_register', 'Omar Al Rashid');
+
+        $this->post('/supplier/register', [
+            'company_name' => 'Gulf Turbo Parts LLC',
+            'name' => 'Omar Al Rashid',
+            'email' => $email,
+            'phone' => '+971501234567',
+            'country_code' => 'AE',
+            'tax_id' => 'TRN-100200300',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'otp' => $otp,
+        ])->assertRedirect('/supplier/dashboard');
+
+        $newSupplier = User::where('email', $email)->with('supplierProfile')->firstOrFail();
+        $this->assertTrue($newSupplier->isSupplier());
+        $this->assertSame('Gulf Turbo Parts LLC', $newSupplier->company_name);
+        $this->assertNotNull($newSupplier->supplierProfile);
+        $this->assertSame('pending', $newSupplier->supplierProfile->approval_status);
+    }
+
     public function test_admin_can_create_supplier(): void
     {
         $admin = User::where('email', 'admin@autosparts.com')->firstOrFail();
