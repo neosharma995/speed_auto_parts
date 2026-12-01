@@ -54,6 +54,16 @@ class AuthenticatedSessionController extends Controller
         }
 
         if ($user->isSupplier()) {
+            if ($request->input('portal') === 'customer') {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                throw ValidationException::withMessages([
+                    'email' => 'Supplier accounts must sign in via the Supplier Portal (/supplier/login).',
+                ]);
+            }
+
             return redirect()->intended(route('supplier.dashboard'));
         }
 

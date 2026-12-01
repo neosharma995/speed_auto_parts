@@ -5,9 +5,11 @@ declare(strict_types=1);
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\PasswordResetOtpController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\Auth\SupplierAuthController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
+    // Customer Registration & Sign In
     Route::get('register', [RegisteredUserController::class, 'create'])
         ->name('register');
 
@@ -21,6 +23,21 @@ Route::middleware('guest')->group(function () {
         ->name('login');
 
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
+
+    // Dedicated Supplier Registration & Sign In
+    Route::get('supplier/register', [SupplierAuthController::class, 'showRegister'])
+        ->name('supplier.register');
+
+    Route::post('supplier/register/send-otp', [SupplierAuthController::class, 'sendOtp'])
+        ->middleware('throttle:10,1')
+        ->name('supplier.register.send-otp');
+
+    Route::post('supplier/register', [SupplierAuthController::class, 'register']);
+
+    Route::get('supplier/login', [SupplierAuthController::class, 'showLogin'])
+        ->name('supplier.login');
+
+    Route::post('supplier/login', [SupplierAuthController::class, 'login']);
 
     Route::get('forgot-password', [PasswordResetOtpController::class, 'create'])
         ->name('password.request');

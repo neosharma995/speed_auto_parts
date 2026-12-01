@@ -470,6 +470,12 @@ export default function Header() {
                         <Link href="/track-order" className="utility-link">{t('track_order')}</Link>
                         <Link href="/contact-us" className="utility-link">{t('help_support')}</Link>
 
+                        {!auth?.user && (
+                            <Link href="/supplier/login" className="utility-link-accent">
+                                Supplier Portal
+                            </Link>
+                        )}
+
                         {auth?.user?.roles?.includes('admin') && (
                             <Link href="/admin/dashboard" className="utility-link-accent">
                                 {t('admin')}

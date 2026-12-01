@@ -10,6 +10,7 @@ export default function Login({ status, canResetPassword = true }) {
         email: '',
         password: '',
         remember: false,
+        portal: 'customer',
     });
 
     useEffect(() => {
@@ -23,66 +24,16 @@ export default function Login({ status, canResetPassword = true }) {
         post('/login');
     };
 
-    const fillDemo = (role) => {
-        if (role === 'admin') {
-            setData({
-                email: 'admin@autosparts.com',
-                password: 'password',
-                remember: true,
-            });
-        } else if (role === 'supplier') {
-            setData({
-                email: 'supplier@autosparts.com',
-                password: 'password',
-                remember: true,
-            });
-        } else {
-            setData({
-                email: 'customer@autosparts.com',
-                password: 'password',
-                remember: true,
-            });
-        }
-    };
-
     return (
         <GuestLayout mode="login">
-            <Head title="Sign In | SPEED AUTOS PARTS" />
+            <Head title="Customer Sign In | SPEED AUTOS PARTS" />
 
             {/* Header */}
             <div className="auth-form-card-header">
-                <h2 className="auth-form-card-title">Welcome Back</h2>
+                <h2 className="auth-form-card-title">Customer Sign In</h2>
                 <p className="auth-form-card-subtitle">
-                    Sign in to your SpeedAutoParts account
+                    Sign in to your SpeedAutoParts customer account
                 </p>
-            </div>
-
-            {/* Quick Demo Credentials */}
-            <div className="auth-demo-box">
-                <span className="auth-demo-box-label">Quick Demo Access:</span>
-                <div className="auth-demo-box-chips">
-                    <button
-                        type="button"
-                        onClick={() => fillDemo('admin')}
-                        className="auth-demo-box-chip"
-                    >
-                        Admin Demo
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => fillDemo('supplier')}
-                        className="auth-demo-box-chip"
-                    >
-                        Supplier Demo
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => fillDemo('customer')}
-                        className="auth-demo-box-chip"
-                    >
-                        Customer Demo
-                    </button>
-                </div>
             </div>
 
             {status && (
@@ -210,9 +161,25 @@ export default function Login({ status, canResetPassword = true }) {
 
                 {/* Footer Switch Prompt */}
                 <div className="auth-footer-prompt">
-                    Don't have an account?{' '}
+                    Don&apos;t have a customer account?{' '}
                     <Link href="/register">
-                        Create Account <ArrowRight size={13} />
+                        Customer Sign Up <ArrowRight size={13} />
+                    </Link>
+                </div>
+
+                <div
+                    style={{
+                        marginTop: '14px',
+                        paddingTop: '14px',
+                        borderTop: '1px solid #E5E7EB',
+                        textAlign: 'center',
+                        fontSize: '13px',
+                        color: '#64748B',
+                    }}
+                >
+                    Are you an automotive supplier?{' '}
+                    <Link href="/supplier/login" style={{ color: '#F36B16', fontWeight: 700 }}>
+                        Supplier Sign In →
                     </Link>
                 </div>
             </form>
