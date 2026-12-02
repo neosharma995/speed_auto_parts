@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { CURRENCY_CATALOG, formatWithSymbol, getCurrencyMeta } from '@/utils/currency';
-import { Settings, Save, CreditCard, Receipt, Plus, Coins, Globe, Trash2, Edit, Layout } from 'lucide-react';
+import { Settings, Save, CreditCard, Receipt, Plus, Coins, Globe, Trash2, Edit, Layout, Mail, Send, Eye, EyeOff } from 'lucide-react';
 
 const DEFAULT_STOREFRONT_RATES = {
     AED: '1',
@@ -27,12 +27,13 @@ const EMPTY_REGION_FORM = {
 
 export default function AdminSettingsIndex({
     settings = {},
+    smtpSettings = {},
     taxClasses = [],
     regionalRules = [],
     initialTab = 'store',
 }) {
     const { flash, errors } = usePage().props;
-    const validTabs = ['store', 'header_footer', 'tax', 'regional'];
+    const validTabs = ['store', 'header_footer', 'smtp', 'tax', 'regional'];
     const [activeTab, setActiveTab] = useState(validTabs.includes(initialTab) ? initialTab : 'store');
 
     const handleSwitchTab = (nextTab) => {
@@ -86,6 +87,48 @@ export default function AdminSettingsIndex({
     // Regional Pricing & Country Rules state
     const [regionForm, setRegionForm] = useState(EMPTY_REGION_FORM);
     const [savingRegion, setSavingRegion] = useState(false);
+
+    // Email & SMTP Settings state
+    const [smtpForm, setSmtpForm] = useState({
+        mail_mailer: smtpSettings.mail_mailer || 'smtp',
+        mail_host: smtpSettings.mail_host || '',
+        mail_port: smtpSettings.mail_port || '587',
+        mail_username: smtpSettings.mail_username || '',
+        mail_password: '',
+        mail_encryption: smtpSettings.mail_encryption || 'tls',
+        mail_from_address: smtpSettings.mail_from_address || settings.store_email || '',
+        mail_from_name: smtpSettings.mail_from_name || settings.store_name || 'SPEED AUTOS PARTS',
+    });
+    const [showSmtpPassword, setShowSmtpPassword] = useState(false);
+    const [savingSmtp, setSavingSmtp] = useState(false);
+    const [testEmail, setTestEmail] = useState(smtpSettings.mail_from_address || settings.store_email || '');
+    const [sendingTestEmail, setSendingTestEmail] = useState(false);
+
+    const handleSaveSmtp = (e) => {
+        e.preventDefault();
+        setSavingSmtp(true);
+        router.post('/admin/settings/smtp', smtpForm, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setSmtpForm((prev) => ({ ...prev, mail_password: '' }));
+            },
+            onFinish: () => setSavingSmtp(false),
+        });
+    };
+
+    const handleSendTestEmail = (e) => {
+        e.preventDefault();
+        if (!testEmail.trim()) return;
+        setSendingTestEmail(true);
+        router.post(
+            '/admin/settings/smtp/test',
+            { test_email: testEmail.trim() },
+            {
+                preserveScroll: true,
+                onFinish: () => setSendingTestEmail(false),
+            }
+        );
+    };
 
     // Dynamic Header & Footer state
     const [hfForm, setHfForm] = useState({
@@ -303,6 +346,14 @@ export default function AdminSettingsIndex({
                     >
                         <Layout size={15} style={{ display: 'inline', marginRight: '6px' }} />
                         Header &amp; Footer
+                    </button>
+                    <button
+                        type="button"
+                        className={activeTab === 'smtp' ? 'active' : ''}
+                        onClick={() => handleSwitchTab('smtp')}
+                    >
+                        <Mail size={15} style={{ display: 'inline', marginRight: '6px' }} />
+                        Email &amp; SMTP
                     </button>
                     <button
                         type="button"
@@ -1143,6 +1194,168 @@ export default function AdminSettingsIndex({
                                         </tbody>
                                     </table>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'smtp' && (
+                        <div style={{ maxWidth: '820px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                            <div>
+                                <h3 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>
+                                    Outgoing Email &amp; SMTP Server Configuration
+                                </h3>
+                                <p style={{ fontSize: '13px', color: '#64748B', marginBottom: '18px' }}>
+                                    All transactional emails (Registration OTP, Forgot Password OTP, Order Confirmations, Status Updates, and Supplier Invitations) will be sent using these SMTP settings immediately after saving.
+                                </p>
+
+                                <form onSubmit={handleSaveSmtp} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+                                        <div className="form-group">
+                                            <label className="form-label">Mail Driver</label>
+                                            <select
+                                                className="form-select"
+                                                value={smtpForm.mail_mailer}
+                                                onChange={(e) => setSmtpForm((prev) => ({ ...prev, mail_mailer: e.target.value }))}
+                                            >
+                                                <option value="smtp">SMTP (Recommended)</option>
+                                                <option value="log">Log File (Local Testing)</option>
+                                                <option value="sendmail">Sendmail</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label className="form-label">SMTP Host</label>
+                                            <input
+                                                type="text"
+                                                className="form-input"
+                                                placeholder="e.g. smtp.gmail.com"
+                                                required={smtpForm.mail_mailer === 'smtp'}
+                                                value={smtpForm.mail_host}
+                                                onChange={(e) => setSmtpForm((prev) => ({ ...prev, mail_host: e.target.value }))}
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label className="form-label">SMTP Port</label>
+                                            <input
+                                                type="number"
+                                                className="form-input"
+                                                placeholder="587"
+                                                required={smtpForm.mail_mailer === 'smtp'}
+                                                value={smtpForm.mail_port}
+                                                onChange={(e) => setSmtpForm((prev) => ({ ...prev, mail_port: e.target.value }))}
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label className="form-label">Encryption</label>
+                                            <select
+                                                className="form-select"
+                                                value={smtpForm.mail_encryption}
+                                                onChange={(e) => setSmtpForm((prev) => ({ ...prev, mail_encryption: e.target.value }))}
+                                            >
+                                                <option value="tls">TLS (STARTTLS — Port 587)</option>
+                                                <option value="ssl">SSL (SMTPS — Port 465)</option>
+                                                <option value="none">None</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+                                        <div className="form-group">
+                                            <label className="form-label">SMTP Username</label>
+                                            <input
+                                                type="text"
+                                                className="form-input"
+                                                placeholder="your-smtp-user@domain.com"
+                                                value={smtpForm.mail_username}
+                                                onChange={(e) => setSmtpForm((prev) => ({ ...prev, mail_username: e.target.value }))}
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label className="form-label">
+                                                SMTP Password{' '}
+                                                {smtpSettings.has_password && (
+                                                    <span className="badge badge-success" style={{ marginLeft: '6px' }}>Saved</span>
+                                                )}
+                                            </label>
+                                            <div style={{ display: 'flex', gap: '6px' }}>
+                                                <input
+                                                    type={showSmtpPassword ? 'text' : 'password'}
+                                                    className="form-input"
+                                                    placeholder={smtpSettings.has_password ? 'Leave blank to keep saved password' : 'Enter SMTP password / App password'}
+                                                    value={smtpForm.mail_password}
+                                                    onChange={(e) => setSmtpForm((prev) => ({ ...prev, mail_password: e.target.value }))}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-outline btn-sm"
+                                                    onClick={() => setShowSmtpPassword((prev) => !prev)}
+                                                    title={showSmtpPassword ? 'Hide password' : 'Show password'}
+                                                >
+                                                    {showSmtpPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+                                        <div className="form-group">
+                                            <label className="form-label">From Email Address <span className="required">*</span></label>
+                                            <input
+                                                type="email"
+                                                className="form-input"
+                                                required
+                                                placeholder="no-reply@speedautosparts.ae"
+                                                value={smtpForm.mail_from_address}
+                                                onChange={(e) => setSmtpForm((prev) => ({ ...prev, mail_from_address: e.target.value }))}
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label className="form-label">From Display Name <span className="required">*</span></label>
+                                            <input
+                                                type="text"
+                                                className="form-input"
+                                                required
+                                                placeholder="SPEED AUTOS PARTS"
+                                                value={smtpForm.mail_from_name}
+                                                onChange={(e) => setSmtpForm((prev) => ({ ...prev, mail_from_name: e.target.value }))}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <button type="submit" className="btn btn-primary" disabled={savingSmtp}>
+                                            <Save size={15} /> {savingSmtp ? 'Saving SMTP...' : 'Save SMTP Settings'}
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            {/* Test SMTP Delivery Card */}
+                            <div style={{ border: '1px solid #E2E8F0', borderRadius: '8px', padding: '18px', backgroundColor: '#F8FAFC' }}>
+                                <h4 style={{ margin: '0 0 6px', fontSize: '14px', fontWeight: 800, color: '#151515' }}>
+                                    Send Test Email
+                                </h4>
+                                <p style={{ margin: '0 0 12px', fontSize: '12px', color: '#64748B' }}>
+                                    Verify your saved SMTP credentials by sending a test email to any inbox.
+                                </p>
+                                <form onSubmit={handleSendTestEmail} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                                    <input
+                                        type="email"
+                                        className="form-input"
+                                        required
+                                        placeholder="recipient@example.com"
+                                        value={testEmail}
+                                        onChange={(e) => setTestEmail(e.target.value)}
+                                        style={{ flex: 1, minWidth: '240px' }}
+                                    />
+                                    <button type="submit" className="btn btn-dark" disabled={sendingTestEmail}>
+                                        <Send size={14} /> {sendingTestEmail ? 'Sending...' : 'Send Test Email'}
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     )}

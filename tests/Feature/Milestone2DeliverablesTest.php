@@ -923,4 +923,53 @@ class Milestone2DeliverablesTest extends TestCase
         $this->assertNotEmpty($returnReq->credit_note_code);
         $this->assertDatabaseHas('coupons', ['code' => $returnReq->credit_note_code, 'value' => 250.00]);
     }
+
+    public function test_admin_can_configure_smtp_settings_and_apply_dynamic_mail_config(): void
+    {
+        $this->actingAs($this->admin)
+            ->post('/admin/settings/smtp', [
+                'mail_mailer' => 'smtp',
+                'mail_host' => 'smtp.custom-relay.test',
+                'mail_port' => 587,
+                'mail_username' => 'noreply@speedautosparts.ae',
+                'mail_password' => 'super-secret-smtp-pass',
+                'mail_encryption' => 'tls',
+                'mail_from_address' => 'noreply@speedautosparts.ae',
+                'mail_from_name' => 'SPEED AUTOS PARTS UAE',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('smtp.custom-relay.test', config('mail.mailers.smtp.host'));
+        $this->assertSame(587, config('mail.mailers.smtp.port'));
+        $this->assertSame('noreply@speedautosparts.ae', config('mail.mailers.smtp.username'));
+        $this->assertSame('super-secret-smtp-pass', config('mail.mailers.smtp.password'));
+        $this->assertSame('noreply@speedautosparts.ae', config('mail.from.address'));
+        $this->assertSame('SPEED AUTOS PARTS UAE', config('mail.from.name'));
+
+        // Updating without password preserves encrypted saved password
+        $this->actingAs($this->admin)
+            ->post('/admin/settings/smtp', [
+                'mail_mailer' => 'smtp',
+                'mail_host' => 'smtp.custom-relay.test',
+                'mail_port' => 465,
+                'mail_username' => 'noreply@speedautosparts.ae',
+                'mail_password' => '',
+                'mail_encryption' => 'ssl',
+                'mail_from_address' => 'noreply@speedautosparts.ae',
+                'mail_from_name' => 'SPEED AUTOS PARTS UAE',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(465, config('mail.mailers.smtp.port'));
+        $this->assertSame('super-secret-smtp-pass', config('mail.mailers.smtp.password'));
+
+        // Test email endpoint works cleanly
+        Mail::fake();
+        $this->actingAs($this->admin)
+            ->post('/admin/settings/smtp/test', [
+                'test_email' => 'admin@autosparts.com',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+    }
 }

@@ -192,6 +192,8 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
 
         Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
         Route::post('/settings', [SettingController::class, 'store'])->name('settings.store');
+        Route::post('/settings/smtp', [SettingController::class, 'saveSmtp'])->name('settings.smtp.save');
+        Route::post('/settings/smtp/test', [SettingController::class, 'sendTestEmail'])->name('settings.smtp.test');
         Route::get('/taxes', [TaxController::class, 'index'])->name('taxes.index');
         Route::post('/taxes', [TaxController::class, 'store'])->name('taxes.store');
         Route::post('/regional-pricing', [RegionalPricingController::class, 'store'])->name('regional-pricing.store');

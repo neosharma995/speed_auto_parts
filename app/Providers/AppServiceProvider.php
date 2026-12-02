@@ -28,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         $this->configureWindowsSslCaBundle();
+
+        app(\App\Services\DynamicMailConfigService::class)->apply();
     }
 
     protected function configureWindowsSslCaBundle(): void
