@@ -6,42 +6,55 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\PasswordResetOtpController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\SupplierAuthController;
+use App\Http\Middleware\SetLocaleFromUrl;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('guest')->group(function () {
-    // Customer Registration & Sign In
-    Route::get('register', [RegisteredUserController::class, 'create'])
-        ->name('register');
+$registerGuestAuthGetRoutes = function (bool $named): void {
+    $add = function (string $uri, array $action, ?string $routeName = null) use ($named) {
+        $route = Route::get($uri, $action);
+        if ($named && $routeName) {
+            $route->name($routeName);
+        }
 
+        return $route;
+    };
+
+    $add('register', [RegisteredUserController::class, 'create'], 'register');
+    $add('login', [AuthenticatedSessionController::class, 'create'], 'login');
+    $add('supplier/register', [SupplierAuthController::class, 'showRegister'], 'supplier.register');
+    $add('supplier/login', [SupplierAuthController::class, 'showLogin'], 'supplier.login');
+    $add('forgot-password', [PasswordResetOtpController::class, 'create'], 'password.request');
+};
+
+Route::middleware('guest')->group(function () use ($registerGuestAuthGetRoutes) {
+    // Default English Auth GET pages
+    $registerGuestAuthGetRoutes(true);
+
+    // Localized Auth GET pages (/ar/login, /fr/login, /ar/supplier/login, etc.)
+    Route::prefix('{locale}')
+        ->where(['locale' => 'ar|fr'])
+        ->middleware(SetLocaleFromUrl::class)
+        ->group(function () use ($registerGuestAuthGetRoutes) {
+            $registerGuestAuthGetRoutes(false);
+        });
+
+    // Customer Registration & Sign In POST endpoints
     Route::post('register/send-otp', [RegisteredUserController::class, 'sendOtp'])
         ->middleware('throttle:10,1')
         ->name('register.send-otp');
 
     Route::post('register', [RegisteredUserController::class, 'store']);
-
-    Route::get('login', [AuthenticatedSessionController::class, 'create'])
-        ->name('login');
-
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
 
-    // Dedicated Supplier Registration & Sign In
-    Route::get('supplier/register', [SupplierAuthController::class, 'showRegister'])
-        ->name('supplier.register');
-
+    // Dedicated Supplier Registration & Sign In POST endpoints
     Route::post('supplier/register/send-otp', [SupplierAuthController::class, 'sendOtp'])
         ->middleware('throttle:10,1')
         ->name('supplier.register.send-otp');
 
     Route::post('supplier/register', [SupplierAuthController::class, 'register']);
-
-    Route::get('supplier/login', [SupplierAuthController::class, 'showLogin'])
-        ->name('supplier.login');
-
     Route::post('supplier/login', [SupplierAuthController::class, 'login']);
 
-    Route::get('forgot-password', [PasswordResetOtpController::class, 'create'])
-        ->name('password.request');
-
+    // Forgot Password OTP POST endpoints
     Route::post('forgot-password', [PasswordResetOtpController::class, 'sendOtp'])
         ->middleware('throttle:10,1')
         ->name('password.email');
