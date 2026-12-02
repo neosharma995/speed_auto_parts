@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
 import { LogIn, UserPlus, Shield, Zap, RotateCw } from 'lucide-react';
+import { useLanguage } from '@/Context/LanguageContext';
 
 export default function GuestLayout({
     children,
@@ -12,6 +13,7 @@ export default function GuestLayout({
     switchHref,
     switchLabel,
 }) {
+    const { t } = useLanguage();
     const isRegister = mode === 'register';
 
     return (
@@ -50,14 +52,14 @@ export default function GuestLayout({
 
                     <div className="auth-top-bar-switch">
                         <span className="auth-top-bar-text">
-                            {switchText || (isRegister ? 'Already have an account?' : 'New here?')}
+                            {switchText || (isRegister ? t('auth_already_have_account') : t('auth_new_here'))}
                         </span>
                         <Link
                             href={switchHref || (isRegister ? '/login' : '/register')}
                             className="auth-top-bar-pill"
                         >
                             {isRegister ? <LogIn size={15} /> : <UserPlus size={15} />}
-                            <span>{switchLabel || (isRegister ? 'Sign In' : 'Create Account')}</span>
+                            <span>{switchLabel || (isRegister ? t('auth_sign_in') : t('auth_create_account'))}</span>
                         </Link>
                     </div>
                 </div>
@@ -77,21 +79,20 @@ export default function GuestLayout({
                                     alt=""
                                     className="title-stripe-icon"
                                 />
-                                <span>{heroTag || 'PERFORMANCE AUTO PARTS'}</span>
+                                <span>{heroTag || t('auth_hero_tag')}</span>
                             </div>
 
                             <h1 className="auth-hero-title">
                                 {heroTitle || (
                                     <>
-                                        Genuine Parts
-                                        <span className="title-accent">for Every Drive</span>
+                                        {t('auth_hero_title_1')}
+                                        <span className="title-accent">{t('auth_hero_title_2')}</span>
                                     </>
                                 )}
                             </h1>
 
                             <p className="auth-hero-desc">
-                                {heroDesc ||
-                                    'Shop authentic auto parts, upgrade performance, and keep your vehicle running at its best.'}
+                                {heroDesc || t('auth_hero_desc')}
                             </p>
 
                             <div className="auth-hero-features">
@@ -100,7 +101,7 @@ export default function GuestLayout({
                                         <Shield size={26} strokeWidth={2} />
                                     </div>
                                     <div className="auth-hero-feature-title">
-                                        Trusted<br />Parts
+                                        {t('auth_feature_trusted_1')}<br />{t('auth_feature_trusted_2')}
                                     </div>
                                 </div>
 
@@ -109,7 +110,7 @@ export default function GuestLayout({
                                         <Zap size={26} strokeWidth={2} />
                                     </div>
                                     <div className="auth-hero-feature-title">
-                                        Better<br />Performance
+                                        {t('auth_feature_perf_1')}<br />{t('auth_feature_perf_2')}
                                     </div>
                                 </div>
 
@@ -118,7 +119,7 @@ export default function GuestLayout({
                                         <RotateCw size={26} strokeWidth={2} />
                                     </div>
                                     <div className="auth-hero-feature-title">
-                                        Longer<br />Durability
+                                        {t('auth_feature_dur_1')}<br />{t('auth_feature_dur_2')}
                                     </div>
                                 </div>
                             </div>

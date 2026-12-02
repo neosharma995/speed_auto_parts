@@ -472,7 +472,7 @@ export default function Header() {
 
                         {!auth?.user && (
                             <Link href="/supplier/login" className="utility-link-accent">
-                                Supplier Portal
+                                {t('supplier_portal')}
                             </Link>
                         )}
 

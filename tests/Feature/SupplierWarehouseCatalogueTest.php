@@ -39,10 +39,26 @@ class SupplierWarehouseCatalogueTest extends TestCase
 
     public function test_separated_customer_and_supplier_login_and_signup(): void
     {
-        // Dedicated Supplier login & register pages load cleanly
+        // Dedicated Supplier login & register pages (and localized /ar, /fr variants) load cleanly
         $this->get('/supplier/login')
             ->assertOk()
             ->assertInertia(fn ($inertia) => $inertia->component('Auth/SupplierLogin'));
+
+        $this->get('/ar/login')
+            ->assertOk()
+            ->assertInertia(fn ($inertia) => $inertia->component('Auth/Login')->where('locale', 'ar'));
+
+        $this->get('/fr/register')
+            ->assertOk()
+            ->assertInertia(fn ($inertia) => $inertia->component('Auth/Register')->where('locale', 'fr'));
+
+        $this->get('/ar/supplier/login')
+            ->assertOk()
+            ->assertInertia(fn ($inertia) => $inertia->component('Auth/SupplierLogin')->where('locale', 'ar'));
+
+        $this->get('/fr/supplier/register')
+            ->assertOk()
+            ->assertInertia(fn ($inertia) => $inertia->component('Auth/SupplierRegister')->where('locale', 'fr'));
 
         $this->get('/supplier/register')
             ->assertOk()
