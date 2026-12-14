@@ -199,7 +199,7 @@ class SupplierOfferController extends Controller
         $validated = $request->validate([
             'supplier_id' => ['required', 'exists:users,id'],
             'name' => ['required', 'string', 'max:150'],
-            'driver' => ['required', 'in:rest_json,xml_feed,mock_b2b'],
+            'driver' => ['required', 'in:rest_json,xml_feed,mock_b2b,abs_api'],
             'endpoint_url' => ['nullable', 'url', 'max:500'],
             'auth_type' => ['required', 'in:none,api_key,bearer,basic'],
             'api_key' => ['nullable', 'string', 'max:500'],

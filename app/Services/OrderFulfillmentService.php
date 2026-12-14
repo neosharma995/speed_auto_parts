@@ -131,6 +131,11 @@ class OrderFulfillmentService
             ]);
         }
 
+        // ABS All Brake Systems API v2 order/create integration with graceful manual fallback
+        if ($connector->driver === 'abs_api') {
+            return $this->transmitViaAbsApi($order, $shipment, $connector, $lineItems, $payload);
+        }
+
         // REST JSON API attempt with graceful manual fallback
         if ($connector->driver === 'rest_json' && ! empty($connector->endpoint_url)) {
             try {
@@ -196,6 +201,153 @@ class OrderFulfillmentService
             'request_payload' => $payload,
             'notes' => "Connector driver '{$connector->driver}' does not support push orders; queued for manual PO dispatch.",
         ]);
+    }
+
+    /**
+     * Transmit an order shipment to ABS All Brake Systems API v2 (POST order/create).
+     *
+     * @param  array<int, OrderItem>  $lineItems
+     * @param  array<string, mixed>  $basePayload
+     */
+    protected function transmitViaAbsApi(
+        Order $order,
+        OrderShipment $shipment,
+        SupplierConnector $connector,
+        array $lineItems,
+        array $basePayload
+    ): SupplierOrderTransmission {
+        $products = array_values(array_map(fn (OrderItem $i) => [
+            'article_number' => (string) ($i->part_number ?: $i->sku),
+            'quantity' => max(1, (int) $i->quantity),
+        ], $lineItems));
+
+        $mapping = $connector->field_mapping_json ?? [];
+        $addressId = $mapping['address_id'] ?? config('services.abs.default_address_id');
+
+        if (! empty($addressId)) {
+            $delivery = [
+                'address_id' => is_numeric($addressId) ? (int) $addressId : $addressId,
+                'express_delivery' => (bool) ($mapping['express_delivery'] ?? false),
+            ];
+        } else {
+            $nameParts = preg_split('/\s+/', trim((string) $order->customer_name), 2) ?: ['Customer'];
+            $firstName = $nameParts[0] ?? 'Customer';
+            $lastName = $nameParts[1] ?? $firstName;
+
+            $delivery = array_filter([
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'address' => (string) $order->shipping_address,
+                'zipcode' => (string) $order->pincode,
+                'city' => (string) $order->city,
+                'country' => strtoupper((string) $order->country),
+                'phone_number' => (string) ($order->customer_phone ?? ''),
+                'express_delivery' => (bool) ($mapping['express_delivery'] ?? false),
+            ], fn ($v) => $v !== null && $v !== '');
+        }
+
+        $absRequestPayload = [
+            'products' => $products,
+            'reference' => $shipment->package_number,
+            'email_address' => $order->customer_email,
+            'delivery' => $delivery,
+        ];
+
+        try {
+            $client = AbsApiService::forConnector($connector);
+            $response = $client->createOrder(
+                products: $products,
+                delivery: $delivery,
+                reference: $shipment->package_number,
+                emailAddress: $order->customer_email ?: null
+            );
+
+            $callback = is_array($response['callback'] ?? null) ? $response['callback'] : [];
+            $extRef = (string) ($callback['order_id'] ?: ($callback['order_number'] ?? ('ABS-' . strtoupper(Str::random(6)))));
+
+            return SupplierOrderTransmission::create([
+                'order_id' => $order->id,
+                'order_shipment_id' => $shipment->id,
+                'supplier_id' => (int) $shipment->supplier_id,
+                'connector_id' => $connector->id,
+                'transmission_mode' => 'api',
+                'status' => 'transmitted',
+                'external_order_reference' => $extRef,
+                'request_payload' => $absRequestPayload,
+                'response_payload' => $response,
+                'notes' => "Automatically transmitted to ABS API v2 (ABS Order #{$extRef}).",
+                'transmitted_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+            return SupplierOrderTransmission::create([
+                'order_id' => $order->id,
+                'order_shipment_id' => $shipment->id,
+                'supplier_id' => (int) $shipment->supplier_id,
+                'connector_id' => $connector->id,
+                'transmission_mode' => 'manual',
+                'status' => 'manual_pending',
+                'request_payload' => $absRequestPayload,
+                'response_payload' => ['error' => $e->getMessage()],
+                'notes' => 'ABS API v2 transmission failed; fell back to manual processing: ' . $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Sync tracking & packing slip details for an ABS shipment via GET packingslip/list.
+     *
+     * @return array{ok: bool, updated: bool, message: string, data?: array<string, mixed>}
+     */
+    public function syncAbsPackingSlip(OrderShipment $shipment): array
+    {
+        $connector = SupplierConnector::query()
+            ->where('supplier_id', $shipment->supplier_id)
+            ->where('driver', 'abs_api')
+            ->where('is_active', true)
+            ->first();
+
+        if (! $connector) {
+            return ['ok' => false, 'updated' => false, 'message' => 'No active ABS API connector found for this supplier.'];
+        }
+
+        try {
+            $client = AbsApiService::forConnector($connector);
+            $response = $client->getPackingSlips(['order_reference' => $shipment->package_number]);
+            $slips = $response['callback'] ?? [];
+
+            if (! is_array($slips) || empty($slips)) {
+                return ['ok' => true, 'updated' => false, 'message' => 'No packing slip available yet from ABS.'];
+            }
+
+            $slip = $slips[0];
+            $container = $slip['containers'][0] ?? null;
+            $tracking = is_array($container['tracking'] ?? null) ? $container['tracking'] : [];
+            $trackingNumber = (string) ($tracking['tracking_number'] ?? $tracking['tracking_code'] ?? '');
+            $trackingUrl = (string) ($tracking['tracking_url'] ?? '');
+
+            $updates = [];
+            if ($trackingNumber !== '') {
+                $updates['tracking_number'] = $trackingNumber;
+                $updates['status'] = 'shipped';
+            }
+            if ($trackingUrl !== '') {
+                $updates['tracking_url'] = $trackingUrl;
+            }
+            if (! empty($updates)) {
+                $shipment->update($updates);
+            }
+
+            return [
+                'ok' => true,
+                'updated' => ! empty($updates),
+                'message' => ! empty($updates)
+                    ? "Synced ABS packing slip {$slip['packing_slip']} (Tracking: {$trackingNumber})."
+                    : 'Packing slip found, awaiting tracking number.',
+                'data' => $slip,
+            ];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'updated' => false, 'message' => $e->getMessage()];
+        }
     }
 
     /**

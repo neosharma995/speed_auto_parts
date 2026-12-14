@@ -19,11 +19,13 @@ class SupplierConnectorManager
         protected SupplierCatalogImportService $importService,
         RestJsonConnector $restJson,
         XmlFeedConnector $xmlFeed,
-        MockB2bConnector $mockB2b
+        MockB2bConnector $mockB2b,
+        AbsApiConnector $absApi
     ) {
         $this->register($restJson);
         $this->register($xmlFeed);
         $this->register($mockB2b);
+        $this->register($absApi);
     }
 
     public function register(SupplierConnectorInterface $connector): void

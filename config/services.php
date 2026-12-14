@@ -42,4 +42,14 @@ return [
         'currency' => env('STRIPE_CURRENCY', 'aed'),
     ],
 
+    'abs' => [
+        'env' => env('ABS_API_ENV', 'dev'),
+        'token' => env('ABS_API_TOKEN', env('ABS_API_TOEKN')),
+        'dev_url' => env('ABS_API_DEV_URL', 'https://api.abs-bv.com/v2-dev'),
+        'prod_url' => env('ABS_API_PROD_URL', 'https://api.abs-bv.com/v2'),
+        'language' => env('ABS_API_LANGUAGE', 'en'),
+        'default_address_id' => env('ABS_API_DEFAULT_ADDRESS_ID'),
+        'timeout' => (int) env('ABS_API_TIMEOUT', 20),
+    ],
+
 ];
